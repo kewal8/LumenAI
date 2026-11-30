@@ -587,3 +587,42 @@ html[data-report-focus] [data-app-nav] {
 .app {
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Printing. #print-root holds the page being printed (lib/printPage.ts). It is
+   for paper only, and on paper it is all there is: the app's own screen must
+   never reach a printed report. */
+@media screen {
+  #print-root {
+    display: none !important;
+  }
+}
+@media print {
+  html:has(#print-root),
+  html[data-print-report],
+  :is(html:has(#print-root), html[data-print-report]) > body {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color-scheme: light !important;
+  }
+  :is(html:has(#print-root), html[data-print-report]) > body > :not(#print-root) {
+    display: none !important;
+  }
+  #print-root {
+    display: block !important;
+  }
+  /* A browser that could not be given the report: say what to do instead. */
+  html[data-print-report]:not(:has(#print-root)) > body::before {
+    content: "To print this report, press the Print button in Radmatic.";
+    display: block;
+    padding: 18mm;
+    font: 12pt Arial, sans-serif;
+    color: #000;
+  }
+}

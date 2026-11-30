@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Spinner } from "@/components/Spinner";
 import { Tip } from "@/components/Tip";
+import { CANNOT_PRINT, printPage } from "@/lib/printPage";
 import { toast } from "@/components/Toast";
 import type { ListParams } from "@/lib/listQuery";
 import type { SavedReportSummary } from "@/lib/reportStore";
@@ -56,17 +57,8 @@ function DownloadButton({
       toast.error("The report could not be prepared. Try again.");
       return;
     }
-    const frame = document.createElement("iframe");
-    frame.setAttribute("aria-hidden", "true");
-    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-    frame.srcdoc = html;
-    frame.onload = () => {
-      setBusy(false);
-      frame.contentWindow?.focus();
-      frame.contentWindow?.print();
-      setTimeout(() => frame.remove(), 60_000);
-    };
-    document.body.append(frame);
+    setBusy(false);
+    if (!(await printPage(html))) toast.error(CANNOT_PRINT);
   }
 
   return (

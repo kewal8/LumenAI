@@ -1,6 +1,7 @@
 "use client";
 
 import { Spinner } from "@/components/Spinner";
+import { CANNOT_PRINT, printInsteadOfScreen, printPage } from "@/lib/printPage";
 import { toast } from "@/components/Toast";
 import { Dialog } from "@base-ui/react/dialog";
 import {
@@ -690,23 +691,22 @@ export function ReportWorkspace({
     setValidation(null);
   }
 
-  // Prints through a hidden frame, so the report page itself stays as it is.
-  // "Save as PDF" in the print window gives the PDF.
+  // Prints the report alone, on its letterhead. "Save as PDF" in the print window gives the PDF.
   async function print() {
     if (!reviewedRef.current) return setGate({ run: () => void print() });
     const from = await fullIdentity();
     if (!from) return;
-    const frame = document.createElement("iframe");
-    frame.setAttribute("aria-hidden", "true");
-    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-    frame.srcdoc = printHtml(from);
-    frame.onload = () => {
-      frame.contentWindow?.focus();
-      frame.contentWindow?.print();
-      setTimeout(() => frame.remove(), 60_000);
-    };
-    document.body.append(frame);
+    if (!(await printPage(printHtml(from)))) toast.error(CANNOT_PRINT);
   }
+
+  // The browser's own Print menu prints the report too, never this screen with
+  // its buttons over the findings. While AI changes wait for review, or the
+  // letterhead is still loading, the paper says to use the Print button.
+  useEffect(() => {
+    const imagesLoading =
+      Boolean(identitySummary.imagesVersion) && !identity.headerImage && !identity.footerImage && !identity.signatureImage;
+    return printInsteadOfScreen(() => (!reviewedRef.current || imagesLoading ? null : printHtml()));
+  });
 
   async function copy(next: Report) {
     if (!reviewedRef.current) return setGate({ run: () => void copy(reportRef.current) });

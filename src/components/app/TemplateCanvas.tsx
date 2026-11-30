@@ -14,6 +14,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Spinner } from "@/components/Spinner";
+import { CANNOT_PRINT, printPage } from "@/lib/printPage";
 import { toast } from "@/components/Toast";
 import { FormError, RequiredMark, send } from "@/components/auth/fields";
 import {
@@ -151,27 +152,18 @@ export function TemplateCanvas({
     router.refresh();
   }
 
-  // Shows the template as it will print, in a hidden frame.
-  function pdf() {
+  // Shows the template as it will print.
+  async function pdf() {
     const doc = editor.current?.getDoc();
     if (!doc) return;
-    const frame = document.createElement("iframe");
-    frame.setAttribute("aria-hidden", "true");
-    frame.style.cssText =
-      "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-    frame.srcdoc = buildPrintHtml(
+    const html = buildPrintHtml(
       { title: name || "Template", sections: [] },
       DEFAULT_PROFILE,
       undefined,
       null,
       docToHtml(doc, DEFAULT_PROFILE),
     );
-    frame.onload = () => {
-      frame.contentWindow?.focus();
-      frame.contentWindow?.print();
-      setTimeout(() => frame.remove(), 60_000);
-    };
-    document.body.append(frame);
+    if (!(await printPage(html))) toast.error(CANNOT_PRINT);
   }
 
   function askReset() {
