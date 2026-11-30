@@ -12,6 +12,7 @@ import {
 import { MotionConfig, motion, type Variants } from "motion/react";
 import Link from "next/link";
 import { KeyCombo } from "@/components/KeyCombo";
+import { SHOW_PRICING } from "@/lib/plans";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -108,7 +109,7 @@ export function WelcomeScreen({ firstName, locked }: { firstName: string; locked
               href={locked ? "/plans" : "/report"}
               className="group inline-flex h-14 items-center justify-between gap-6 rounded-full bg-btn pl-7 pr-2 text-[1.05rem] font-bold text-btn-text transition-[background-color,transform] duration-200 hover:bg-teal-deep active:scale-[0.98]"
             >
-              {locked ? "Choose your plan" : "Start your first report"}
+              {!locked ? "Start your first report" : SHOW_PRICING ? "Choose your plan" : "Continue"}
               <span className="grid h-10 w-10 place-items-center rounded-full bg-teal">
                 <ArrowRight weight="bold" className="h-4.5 w-4.5 transition-transform duration-200 group-hover:translate-x-0.5" />
               </span>
@@ -116,7 +117,7 @@ export function WelcomeScreen({ firstName, locked }: { firstName: string; locked
             {locked && (
               <p className="flex max-w-[30ch] items-center gap-2 text-[0.95rem] font-semibold text-ink-soft">
                 <LockSimple weight="fill" className="h-4.5 w-4.5 shrink-0 text-amber-deep" />
-                Your editor opens as soon as your plan is active.
+                {SHOW_PRICING ? "Your editor opens as soon as your plan is active." : "Your editor opens as soon as our team activates your account."}
               </p>
             )}
           </motion.div>

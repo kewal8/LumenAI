@@ -14,6 +14,14 @@ export type Plan = {
   suits: string;
 };
 
+/**
+ * Whether doctors and visitors see plans and prices. False while Radmatic is
+ * being demonstrated: the Plans page, every link to it and the price on the
+ * landing page are hidden. The admin panel keeps plans, and nobody's access
+ * changes. Set to true to bring everything back.
+ */
+export const SHOW_PRICING: boolean = false;
+
 export const PLANS: Plan[] = [
   { id: "pro", name: "Pro", monthly: 1700, creditsPerDay: 100, suits: "A full day of reporting" },
   { id: "max", name: "Max", monthly: 3500, creditsPerDay: 300, suits: "High-volume and teleradiology" },

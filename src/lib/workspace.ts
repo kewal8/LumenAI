@@ -11,6 +11,7 @@ import { bonusBalance } from "@/lib/referrals";
 import { parseShortcuts } from "@/lib/shortcuts";
 import { loadReportTemplate } from "@/lib/templateStore";
 import { BLANK_TEMPLATE, BLANK_TEMPLATE_ID, CT_BRAIN_PLAIN } from "@/lib/templates";
+import { SHOW_PRICING } from "@/lib/plans";
 
 /**
  * What the report workspace needs: paste format, sign-off and the one template
@@ -79,7 +80,7 @@ export async function updateRefusal(user: CurrentUser): Promise<string | null> {
     return "Too many updates in one minute. Wait a moment and try again.";
   }
   if (credits.limit !== null && credits.used >= credits.limit && credits.bonus <= 0) {
-    return `Today's ${credits.limit} AI updates are used. They start again at midnight, or choose a bigger plan on the Plans page.`;
+    return `Today's ${credits.limit} AI updates are used. They start again at midnight${SHOW_PRICING ? ", or choose a bigger plan on the Plans page" : ""}.`;
   }
   return null;
 }

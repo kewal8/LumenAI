@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/auth/session";
-import { findPlan, type Cycle, type Plan } from "./plans";
+import { SHOW_PRICING, findPlan, type Cycle, type Plan } from "./plans";
 import { rewardReferral } from "./referrals";
 
 export type Subscription = {
@@ -47,7 +47,9 @@ export const loadSubscription = cache(async (orgId: string): Promise<Subscriptio
 });
 
 /** Sent back by the AI and speech routes while the editor is locked. */
-export const LOCKED_MESSAGE = "Your plan is not active yet. Choose a plan on the Plans page to start reporting.";
+export const LOCKED_MESSAGE = SHOW_PRICING
+  ? "Your plan is not active yet. Choose a plan on the Plans page to start reporting."
+  : "Your account is not active yet. Contact our team to start reporting.";
 
 /** Whether this person's report editor is closed. Radmatic staff are never locked out. */
 export async function editorLocked(user: CurrentUser) {

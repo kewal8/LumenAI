@@ -28,7 +28,6 @@ import {
   Trash,
   UserCircle,
   UsersThree,
-  CreditCard,
   ClipboardText,
   ListBullets,
   X,
@@ -352,7 +351,6 @@ function MeTab({ open }: { open: (name: string) => void }) {
       title: "Practice",
       rows: [
         { icon: UsersThree, label: "Team", tone: "bg-teal/[0.12] text-teal-deep" },
-        { icon: CreditCard, label: "Plans", tone: "bg-teal/[0.12] text-teal-deep" },
         { icon: Gift, label: "Referrals", tone: "bg-amber-tint text-amber-deep" },
       ],
     },
@@ -721,7 +719,7 @@ export function MobilePrototype() {
           {segment("editor", "Report: editor first")}
         </div>
         <ol className="mt-6 flex flex-col gap-3 text-[0.98rem] leading-relaxed">
-          <li><strong>Tab bar:</strong> Reports, Templates, New in the middle, Insights, Me. Team, Plans and Referrals live in Me.</li>
+          <li><strong>Tab bar:</strong> Reports, Templates, New in the middle, Insights, Me. Team and Referrals live in Me.</li>
           <li><strong>Lists:</strong> the whole row opens a report. Swipe a row left for PDF and Delete. Filters are one row of chips.</li>
           <li><strong>Titles:</strong> large at the top, then they move into the bar as you scroll. Inner screens have a back arrow.</li>
           <li><strong>Report, dictate first:</strong> the report fills the screen, a big Speak button sits at the bottom with Validate and Copy beside it. Tap a line to fix it; pull up the handle for the chat.</li>

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/rules";
 import { authLinkClass } from "./AuthShell";
 import { Field, FormError, SubmitButton, send } from "./fields";
+import { SHOW_PRICING } from "@/lib/plans";
 
 const CODE_LENGTH = 6;
 /** Seconds before another code can be asked for. */
@@ -204,7 +205,7 @@ export function SignupForm({ referralCode = "" }: { referralCode?: string }) {
         onChange={(value) => update("referralCode")(value.toUpperCase())}
         autoComplete="off"
         optional
-        hint="If a colleague gave you their code. You can also add it later on the Plans page."
+        hint={SHOW_PRICING ? "If a colleague gave you their code. You can also add it later on the Plans page." : "If a colleague gave you their code."}
       />
       <FormError message={error} />
       <SubmitButton

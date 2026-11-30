@@ -35,6 +35,7 @@ import {
   SiteFooter,
   SiteHeader,
 } from "@/components/landing/site";
+import { SHOW_PRICING } from "@/lib/plans";
 
 // Shape rule for the page: controls are pills, cards are 24px, blocks are 40px.
 const H2 =
@@ -631,14 +632,14 @@ export default function LandingPage() {
             <SecondaryButton href="/signup">Create an account</SecondaryButton>
           </div>
           {/* The price, in the open. */}
-          <p className="mt-8 max-w-[52ch] text-[0.98rem] leading-relaxed text-ink-soft">
+          {SHOW_PRICING && <p className="mt-8 max-w-[52ch] text-[0.98rem] leading-relaxed text-ink-soft">
             <span className="font-semibold text-ink">From ₹1,700 a month</span> + GST for 100 AI report
             updates a day. Editing, copying and printing are always free. Centres:{" "}
             <a href="/book-a-demo" className="font-semibold text-ink underline decoration-ink/30 underline-offset-4 hover:decoration-ink">
               talk to us
             </a>
             .
-          </p>
+          </p>}
         </Reveal>
       </section>
 

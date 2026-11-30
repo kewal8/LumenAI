@@ -4,6 +4,7 @@ import { CalendarBlank, CheckCircle, WarningCircle } from "@phosphor-icons/react
 import { motion } from "motion/react";
 import Link from "next/link";
 import { buttonClass } from "@/components/app/ui";
+import { SHOW_PRICING } from "@/lib/plans";
 
 /**
  * Asks the owner to renew before the plan ends, so the editor never locks in
@@ -86,14 +87,16 @@ export function RenewalReminder({
       </div>
 
       <div className="mt-6 flex flex-wrap gap-2">
-        <Link href="/plans" onClick={onRenew} className={buttonClass.primary}>
-          Renew plan
-        </Link>
+        {SHOW_PRICING && (
+          <Link href="/plans" onClick={onRenew} className={buttonClass.primary}>
+            Renew plan
+          </Link>
+        )}
         <button type="button" onClick={onLater} className={buttonClass.secondary}>
           {lastDay ? "Remind me later" : "Remind me tomorrow"}
         </button>
       </div>
-      <p className="mt-4 text-[0.88rem] text-ink-soft">Choose renew and our team calls you to take payment.</p>
+      <p className="mt-4 text-[0.88rem] text-ink-soft">{SHOW_PRICING ? "Choose renew and our team calls you to take payment." : "Contact our team to renew."}</p>
     </motion.div>
   );
 }

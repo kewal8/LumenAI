@@ -39,6 +39,7 @@ import { useTheme } from "@/components/landing/ThemeToggle";
 import { useUpdatesLeft } from "@/lib/updatesLeft";
 import { useSignOut } from "./SignOut";
 import { LogoMark as Logo } from "@/components/brand/Logo";
+import { SHOW_PRICING } from "@/lib/plans";
 
 export type ShellUser = {
   name: string;
@@ -62,7 +63,7 @@ const NAV: Record<Area, NavItem[]> = {
     { href: "/reports", label: "Reports", icon: FolderOpen },
     { href: "/templates", label: "Templates", icon: Files },
     { href: "/team", label: "Team", icon: UsersThree },
-    { href: "/plans", label: "Plans", icon: CreditCard },
+    ...(SHOW_PRICING ? [{ href: "/plans", label: "Plans", icon: CreditCard }] : []),
     { href: "/insights", label: "Insights", icon: ChartLineUp },
     { href: "/referrals", label: "Referrals", icon: Gift },
     { href: "/settings", label: "Settings", icon: GearSix },
@@ -289,10 +290,12 @@ function UserMenu({
                   Settings
                 </Menu.Item>
                 {/* On a phone Plans has no tab of its own; it is here. */}
-                <Menu.Item className={MENU_ITEM} onClick={() => router.push("/plans")}>
-                  <CreditCard className="h-5 w-5" />
-                  Plans
-                </Menu.Item>
+                {SHOW_PRICING && (
+                  <Menu.Item className={MENU_ITEM} onClick={() => router.push("/plans")}>
+                    <CreditCard className="h-5 w-5" />
+                    Plans
+                  </Menu.Item>
+                )}
               </>
             )}
             {/* Staff can step into the doctor's workspace to try the product, and back. */}
