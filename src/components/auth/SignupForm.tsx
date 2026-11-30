@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/rules";
 import { authLinkClass } from "./AuthShell";
 import { Field, FormError, SubmitButton, send } from "./fields";
-import { SHOW_PRICING } from "@/lib/plans";
+import { SHOW_PRICING, SHOW_REFERRALS } from "@/lib/plans";
 
 const CODE_LENGTH = 6;
 /** Seconds before another code can be asked for. */
@@ -198,7 +198,8 @@ export function SignupForm({ referralCode = "" }: { referralCode?: string }) {
         autoComplete="tel-national"
         hint="10 digits, for example 98765 43210."
       />
-      <Field
+      {/* Someone who came from a colleague's link still sees the code they came with. */}
+      {(SHOW_REFERRALS || referralCode) && <Field
         id="referral-code"
         label="Referral code"
         value={details.referralCode}
@@ -206,7 +207,7 @@ export function SignupForm({ referralCode = "" }: { referralCode?: string }) {
         autoComplete="off"
         optional
         hint={SHOW_PRICING ? "If a colleague gave you their code. You can also add it later on the Plans page." : "If a colleague gave you their code."}
-      />
+      />}
       <FormError message={error} />
       <SubmitButton
         busy={busy}

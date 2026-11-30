@@ -39,7 +39,7 @@ import { useTheme } from "@/components/landing/ThemeToggle";
 import { useUpdatesLeft } from "@/lib/updatesLeft";
 import { useSignOut } from "./SignOut";
 import { LogoMark as Logo } from "@/components/brand/Logo";
-import { SHOW_PRICING } from "@/lib/plans";
+import { SHOW_PRICING, SHOW_REFERRALS } from "@/lib/plans";
 
 export type ShellUser = {
   name: string;
@@ -65,7 +65,7 @@ const NAV: Record<Area, NavItem[]> = {
     { href: "/team", label: "Team", icon: UsersThree },
     ...(SHOW_PRICING ? [{ href: "/plans", label: "Plans", icon: CreditCard }] : []),
     { href: "/insights", label: "Insights", icon: ChartLineUp },
-    { href: "/referrals", label: "Referrals", icon: Gift },
+    ...(SHOW_REFERRALS ? [{ href: "/referrals", label: "Referrals", icon: Gift }] : []),
     { href: "/settings", label: "Settings", icon: GearSix },
   ],
   admin: [

@@ -5,7 +5,7 @@ import { PlansClient } from "@/components/app/PlansClient";
 import { ReferralCodeEntry } from "@/components/app/Referrals";
 import { Page, PageHeader, Section, buttonClass } from "@/components/app/ui";
 import { requireUser } from "@/lib/auth/session";
-import { SHOW_PRICING } from "@/lib/plans";
+import { SHOW_PRICING, SHOW_REFERRALS } from "@/lib/plans";
 import { loadAppliedReferral } from "@/lib/referrals";
 import { editorLocked, loadSubscription, type Subscription } from "@/lib/subscription";
 import { canManageTeam } from "@/lib/team";
@@ -46,7 +46,7 @@ export default async function PlansPage() {
     <PlansClient
       subscription={subscription}
       canChoose={canChoose}
-      referral={applied && <ReferralCodeEntry applied={applied} canEdit={canChoose} />}
+      referral={SHOW_REFERRALS && applied && <ReferralCodeEntry applied={applied} canEdit={canChoose} />}
     />
   );
 }

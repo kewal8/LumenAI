@@ -22,7 +22,7 @@ import {
 import Link from "next/link";
 import { useTheme } from "@/components/landing/ThemeToggle";
 import { useSignOut } from "./SignOut";
-import { SHOW_PRICING } from "@/lib/plans";
+import { SHOW_PRICING, SHOW_REFERRALS } from "@/lib/plans";
 
 type Row = { href: string; label: string; icon: Icon; tone: string };
 
@@ -49,7 +49,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { href: "/insights", label: "Insights", icon: ChartLineUp, tone: TEAL },
       { href: "/team", label: "Team", icon: UsersThree, tone: TEAL },
       ...(SHOW_PRICING ? [{ href: "/plans", label: "Plans", icon: CreditCard, tone: TEAL }] : []),
-      { href: "/referrals", label: "Referrals", icon: Gift, tone: AMBER },
+      ...(SHOW_REFERRALS ? [{ href: "/referrals", label: "Referrals", icon: Gift, tone: AMBER }] : []),
     ],
   },
 ];

@@ -1,11 +1,12 @@
 import { CalendarBlank, UserPlus } from "@phosphor-icons/react/dist/ssr";
+import { redirect } from "next/navigation";
 import { ListFilter } from "@/components/app/ListControls";
 import { PagedList } from "@/components/app/PagedList";
 import { ReferralEmpty, ReferralShare, ReferralStats } from "@/components/app/Referrals";
 import { Badge, IconTile, Meta, Page, PageHeader, formatDate } from "@/components/app/ui";
 import { requireUser } from "@/lib/auth/session";
 import { readListParams } from "@/lib/listQuery";
-import { PLANS } from "@/lib/plans";
+import { PLANS, SHOW_REFERRALS } from "@/lib/plans";
 import { BONUS_DAYS, loadMyReferrals, rewardFor } from "@/lib/referrals";
 
 // Live counts on every visit.
@@ -17,6 +18,7 @@ const number = (value: number) => value.toLocaleString("en-IN");
 
 export default async function ReferralsPage({ searchParams }: PageProps<"/referrals">) {
   const user = await requireUser();
+  if (!SHOW_REFERRALS) redirect("/report");
   const params = readListParams(await searchParams, {
     sorts: ["created"],
     sort: "created",

@@ -22,6 +22,12 @@ export type Plan = {
  */
 export const SHOW_PRICING: boolean = false;
 
+/**
+ * Whether doctors see Referrals. False for the demo too. Referral links already
+ * shared still work at sign-up, and rewards are counted as before.
+ */
+export const SHOW_REFERRALS: boolean = false;
+
 export const PLANS: Plan[] = [
   { id: "pro", name: "Pro", monthly: 1700, creditsPerDay: 100, suits: "A full day of reporting" },
   { id: "max", name: "Max", monthly: 3500, creditsPerDay: 300, suits: "High-volume and teleradiology" },
