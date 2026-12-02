@@ -122,6 +122,15 @@ export default async function AdminAccountsPage({
                 <Meta icon={<CalendarBlank weight="bold" />}>
                   Expires {formatDate(invite.expiresAt)}
                 </Meta>
+                <ConfirmAction
+                  label="Cancel"
+                  title="Cancel this invitation?"
+                  body={`The link sent to ${invite.email} will stop working.`}
+                  confirmLabel="Cancel invitation"
+                  cancelLabel="Keep it"
+                  doneMessage="Invitation cancelled"
+                  path={`/api/admin/invites/${invite.id}`}
+                />
               </li>
             ))}
           </ul>

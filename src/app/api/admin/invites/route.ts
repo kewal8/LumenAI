@@ -2,6 +2,7 @@ import { hashToken, newToken } from "@/lib/auth/crypto";
 import { apiUser, fail, handle } from "@/lib/auth/respond";
 import { normaliseEmail } from "@/lib/auth/rules";
 import { db } from "@/lib/db";
+import { sendEmail } from "@/lib/email";
 
 // Creates a new account invitation: a personal account for one radiologist,
 // or an organisation whose owner then invites their own team.
@@ -33,8 +34,18 @@ export const POST = handle(async (request) => {
     `,
   ]);
 
-  return Response.json({
-    ok: true,
-    link: `${new URL(request.url).origin}/accept-invite?token=${token}`,
-  });
+  const link = `${new URL(request.url).origin}/accept-invite?token=${token}`;
+  // The invitation is saved by now, so a failed email must not hide its link.
+  const emailed = await sendEmail({
+    to: email,
+    subject: organisation ? `Your invitation to open ${organisation} on Radmatic` : "Your invitation to Radmatic",
+    text: `${
+      organisation
+        ? `You have been invited to open an account for ${organisation} on Radmatic, as its owner.`
+        : "You have been invited to open an account on Radmatic."
+    }\n\nSet up your account with this link. It works once and expires in 7 days.\n\n${link}\n\nIf you were not expecting this, ignore this email.`,
+  }).catch((error) => (console.error(`Invitation email to ${email} failed:`, error), false));
+
+  // The link is returned once so it can be passed on by hand; only its hash is kept.
+  return Response.json({ ok: true, link, emailed });
 });

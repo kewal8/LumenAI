@@ -30,6 +30,7 @@ export function InviteButton({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [link, setLink] = useState("");
+  const [emailed, setEmailed] = useState(false);
   const [copied, setCopied] = useState(false);
 
   function reset(next: boolean) {
@@ -46,14 +47,17 @@ export function InviteButton({
     event.preventDefault();
     setBusy(true);
     setError("");
-    const result = await send<{ link: string }>("POST", "/api/team/invites", { email, role });
+    const result = await send<{ link: string; emailed: boolean }>("POST", "/api/team/invites", { email, role });
     setBusy(false);
     if (result.error) {
       setError(result.error);
       toast.error(result.error);
       return;
     }
-    toast.success("Invitation created. Copy the link and send it.");
+    const sent = result.data?.emailed ?? false;
+    setEmailed(sent);
+    if (sent) toast.success(`Invitation emailed to ${email}`);
+    else toast.warning("Invitation created, but no email was sent. Copy the link and send it yourself.");
     setLink(result.data?.link ?? "");
     router.refresh();
   }
@@ -77,14 +81,16 @@ export function InviteButton({
         <Dialog.Backdrop className={BACKDROP} />
         <Dialog.Popup className={POPUP}>
           <Dialog.Title className="text-[1.3rem] font-semibold tracking-[-0.02em]">
-            {link ? "Invitation ready" : "Invite to your team"}
+            {link ? (emailed ? "Invitation sent" : "Invitation ready") : "Invite to your team"}
           </Dialog.Title>
 
           {link ? (
             <div className="mt-2 flex flex-col gap-4">
               <Dialog.Description className="text-ink-soft">
-                Send this link to {email}. It works once and expires in 7 days. It is shown only
-                now.
+                {emailed
+                  ? `We emailed this link to ${email}. You can also send it yourself.`
+                  : `No email was sent. Send this link to ${email} yourself.`}{" "}
+                It works once and expires in 7 days. It is shown only now.
               </Dialog.Description>
               <input
                 readOnly
@@ -235,6 +241,7 @@ export function ConfirmAction({
   title,
   body,
   confirmLabel,
+  cancelLabel = "Cancel",
   path,
   redirectTo,
   method = "DELETE",
@@ -259,6 +266,8 @@ export function ConfirmAction({
   title: string;
   body: string;
   confirmLabel: string;
+  /** The button that changes nothing; say what it keeps when the action is itself a cancel. */
+  cancelLabel?: string;
   path: string;
   /** Where to go afterwards, when the current screen no longer exists. */
   redirectTo?: string;
@@ -313,7 +322,7 @@ export function ConfirmAction({
               {busy && <Spinner />}
               {busy ? "Working" : confirmLabel}
             </button>
-            <Dialog.Close className={buttonClass.secondary}>Cancel</Dialog.Close>
+            <Dialog.Close className={buttonClass.secondary}>{cancelLabel}</Dialog.Close>
           </div>
         </Dialog.Popup>
       </Dialog.Portal>

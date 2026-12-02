@@ -22,6 +22,7 @@ export function AccountInviteButton() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [link, setLink] = useState("");
+  const [emailed, setEmailed] = useState(false);
   const [copied, setCopied] = useState(false);
 
   function reset(next: boolean) {
@@ -40,14 +41,17 @@ export function AccountInviteButton() {
     event.preventDefault();
     setBusy(true);
     setError("");
-    const result = await send<{ link: string }>("POST", "/api/admin/invites", { email, kind, organisation });
+    const result = await send<{ link: string; emailed: boolean }>("POST", "/api/admin/invites", { email, kind, organisation });
     setBusy(false);
     if (result.error) {
       setError(result.error);
       toast.error(result.error);
       return;
     }
-    toast.success("Invitation created. Copy the link and send it.");
+    const sent = result.data?.emailed ?? false;
+    setEmailed(sent);
+    if (sent) toast.success(`Invitation emailed to ${email}`);
+    else toast.warning("Invitation created, but no email was sent. Copy the link and send it yourself.");
     setLink(result.data?.link ?? "");
     router.refresh();
   }
@@ -71,14 +75,16 @@ export function AccountInviteButton() {
         <Dialog.Backdrop className={BACKDROP} />
         <Dialog.Popup className={POPUP}>
           <Dialog.Title className="text-[1.3rem] font-semibold tracking-[-0.02em]">
-            {link ? "Invitation ready" : "Open a new account"}
+            {link ? (emailed ? "Invitation sent" : "Invitation ready") : "Open a new account"}
           </Dialog.Title>
 
           {link ? (
             <div className="mt-2 flex flex-col gap-4">
               <Dialog.Description className="text-ink-soft">
-                Send this link to {email}. It works once and expires in 7 days. It is shown only
-                now.
+                {emailed
+                  ? `We emailed this link to ${email}. You can also send it yourself.`
+                  : `No email was sent. Send this link to ${email} yourself.`}{" "}
+                It works once and expires in 7 days. It is shown only now.
               </Dialog.Description>
               <input
                 readOnly

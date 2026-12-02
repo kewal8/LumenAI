@@ -34,12 +34,13 @@ export const POST = handle(async (request) => {
   ]);
 
   const link = `${new URL(request.url).origin}/accept-invite?token=${token}`;
-  await sendEmail({
+  // The invitation is saved by now, so a failed email must not hide its link.
+  const emailed = await sendEmail({
     to: email,
     subject: `${user.name} invited you to ${user.org.name} on Radmatic`,
     text: `${user.name} has invited you to join ${user.org.name} on Radmatic as ${ROLE_LABELS[role].toLowerCase()}.\n\nSet up your account with this link. It works once and expires in 7 days.\n\n${link}`,
-  });
+  }).catch((error) => (console.error(`Invitation email to ${email} failed:`, error), false));
 
   // The link is returned once so it can be passed on by hand; only its hash is kept.
-  return Response.json({ ok: true, link });
+  return Response.json({ ok: true, link, emailed });
 });

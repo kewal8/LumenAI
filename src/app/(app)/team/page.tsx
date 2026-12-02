@@ -290,6 +290,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
                     title="Cancel this invitation?"
                     body={`The link sent to ${invite.email} will stop working.`}
                     confirmLabel="Cancel invitation"
+                    cancelLabel="Keep it"
                     doneMessage="Invitation cancelled"
                     path={`/api/team/invites/${invite.id}`}
                   />
