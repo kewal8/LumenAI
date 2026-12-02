@@ -77,7 +77,6 @@ import { ReportEditor, type ReportEditorHandle } from "./editor/ReportEditor";
 import { pageBodyHeight, useImageSize } from "./editor/PageBreaks";
 import { docToHtml, docToReport, docToText, reportToDoc, type DocNode } from "@/lib/reportDoc";
 import { afterOneUpdate, updatesLeft, type Credits } from "@/lib/credits";
-import { setUpdatesLeft } from "@/lib/updatesLeft";
 import { BLANK_TEMPLATE, BLANK_TEMPLATE_ID } from "@/lib/templates";
 import { EMPTY_PATIENT, SEXES, ageSex, hasPatient, type Patient } from "@/lib/patient";
 import { organPlan, organSexOf, removalOps, sexFromLabel } from "@/lib/sexOrgans";
@@ -1419,8 +1418,6 @@ export function ReportWorkspace({
   // The new design's message box sizes itself, so it has its own ref.
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const remaining = updatesLeft(credits);
-  // The account menu shows this count; keep it in step as updates are used.
-  useEffect(() => setUpdatesLeft(remaining), [remaining]);
   // Full screen: the report alone in the middle, the menu hidden, and the AI
   // Assistant shrunk to a floating box that can be made bigger.
   const [fullScreen, setFullScreen] = useState(false);
@@ -1461,7 +1458,7 @@ export function ReportWorkspace({
     return (
       <main
         // On a phone the report has the screen; room is left at the bottom for the docked AI Assistant.
-        className="flex min-w-0 flex-1 flex-col max-lg:pb-[calc(10.5rem+env(safe-area-inset-bottom))] lg:h-[100dvh] lg:gap-4 lg:p-4 lg:flex-none lg:flex-row lg:overflow-clip">
+        className="flex min-w-0 flex-1 flex-col max-lg:pb-[calc(14rem+env(safe-area-inset-bottom))] lg:h-[100dvh] lg:gap-4 lg:p-4 lg:flex-none lg:flex-row lg:overflow-clip">
         {/* Lines waiting for review are tinted amber on screen only. */}
         {waitingStyle && <style>{waitingStyle}</style>}
         <Dialog.Root open={gate !== null} onOpenChange={(open) => !open && setGate(null)}>
@@ -1499,13 +1496,21 @@ export function ReportWorkspace({
           aria-label="Report"
           // On a phone the report is the page itself: edge to edge, scrolled with
           // the screen, with the dock of controls fixed below it.
-          className={`${CARD} order-2 min-w-0 flex-1 max-lg:flex-none max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:shadow-none lg:order-1 lg:min-h-0 ${fullScreen ? "lg:mx-auto lg:max-w-[72rem]" : ""}`}
+          className={`${CARD} order-2 min-w-0 flex-1 max-lg:flex-none max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-ink/[0.035] max-lg:shadow-none lg:order-1 lg:min-h-0 ${fullScreen ? "lg:mx-auto lg:max-w-[72rem]" : ""}`}
         >
           {/* Two rows. First: whose report, where it stands, and the tools used
               less often. Second: the template it started from, then the pair
               of closing steps (Validate, Finalize), then Copy on its own. */}
-          <header className="@container shrink-0 border-b border-line">
-            <div className="flex h-12 items-center gap-2 border-b border-line bg-ink/[0.02] pl-[11px] pr-4">
+          <header className="@container shrink-0 border-b border-line max-lg:border-b-0">
+            {/* Phone: one block. The template on top left with the tools on the
+                right, then whose report it is and where it stands. */}
+            <div className="flex h-12 items-center gap-2 border-b border-line bg-ink/[0.02] pl-[11px] pr-4 max-lg:h-auto max-lg:flex-wrap max-lg:gap-y-1 max-lg:border-b-0 max-lg:bg-transparent max-lg:px-3 max-lg:pb-2 max-lg:pt-3">
+              <TemplatePicker
+                current={template}
+                onPick={pickTemplate}
+                className="min-w-0 max-w-[13rem] flex-shrink !border-transparent !bg-ink/[0.06] !pl-4 !pr-3 hover:!bg-ink/[0.09] lg:!hidden [&>svg]:!h-3.5 [&>svg]:!w-3.5"
+              />
+              <div className="contents max-lg:order-2 max-lg:flex max-lg:min-w-0 max-lg:basis-full max-lg:items-center max-lg:gap-1.5">
               <Tip label="New report">
                 <button type="button" onClick={() => setChoosing(true)} aria-label="New report" className={`${ICON_BUTTON} shrink-0`}>
                   <Plus weight="bold" className="h-5 w-5" />
@@ -1563,8 +1568,9 @@ export function ReportWorkspace({
                   {validation === 0 ? "Validated" : validation ? `${validation} to fix` : "Not validated"}
                 </span>
               </span>
+              </div>
 
-              <div className="ml-auto flex shrink-0 items-center gap-0.5">
+              <div className="ml-auto flex shrink-0 items-center gap-0.5 max-lg:order-1">
                 <SendFeedback className={ICON_BUTTON} />
                 <Tip label="Print or PDF" shortcut={keyText(shortcuts.print, mac, " + ")}>
                   <button type="button" onClick={print} disabled={busy} aria-label="Print or PDF" className={ICON_BUTTON}>
@@ -1620,7 +1626,8 @@ export function ReportWorkspace({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 pl-[11px] pr-4">
+            {/* On a phone the template sits on top left and the rest is in the dock. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 pl-[11px] pr-4 max-lg:hidden">
               {/* Where the draft started: a quiet detail. Its text, the + above and the undo arrow below share one left edge. */}
               <TemplatePicker
                 current={template}
@@ -1781,6 +1788,18 @@ export function ReportWorkspace({
               <h1 className="text-[1.25rem] font-bold tracking-[-0.02em] max-lg:text-[1.05rem]">AI Assistant</h1>
               {/* The microphone button says what is happening, so this corner holds the panel's own actions. */}
               <div className="flex items-center gap-1">
+                {/* AI report updates left today, beside the assistant that uses them.
+                    The pilot has no daily limit yet, so a stand-in number shows. */}
+                <span
+                  title={`${remaining ?? 999} AI report updates left today`}
+                  className={`mr-1 flex h-8 items-center gap-1 rounded-full bg-ink/[0.05] px-2.5 text-[0.85rem] font-semibold tabular-nums ${
+                    remaining !== null && remaining <= 10 ? "text-amber-deep" : "text-ink-soft"
+                  }`}
+                >
+                  <Sparkle weight="fill" className="h-3.5 w-3.5 shrink-0 text-teal" />
+                  {remaining ?? 999}
+                  <span className="sr-only"> AI report updates left today</span>
+                </span>
                 {/* On a phone this opens the chat as a sheet; in full screen it makes the floating box bigger. */}
                 {
                   <Tip label={assistantBig ? "Make smaller" : "Make bigger"}>
@@ -2001,16 +2020,22 @@ export function ReportWorkspace({
                 </p>
               )}
 
-              {/* The message box. While listening its edge becomes a slowly turning colour line. */}
+              {/* Phone: one rounded box, as in a chat app. The words on top, the
+                  buttons along its bottom, Start on the right. On a laptop the
+                  two wrappers step aside and the buttons sit below the box. */}
               <div
-                className={`rounded-[1.5rem] p-[2px] transition-colors ${
-                  status === "listening" ? "voice-ring" : "bg-ink/25 focus-within:bg-teal"
-                } ${
-                  // On a phone the box shows while words are coming in, or with the chat open to type.
-                  assistantBig || status !== "ready" || paused || draft.trim() !== "" ? "" : "max-lg:hidden"
+                className={`lg:contents max-lg:rounded-[1.75rem] max-lg:p-[2px] max-lg:shadow-[0_20px_50px_-24px_rgb(11_31_29/0.35)] max-lg:transition-colors ${
+                  status === "listening" ? "voice-ring" : "max-lg:bg-ink/15 max-lg:focus-within:bg-teal"
                 }`}
               >
-                <div className="rounded-[calc(1.5rem-2px)] bg-surface p-2">
+              <div className="lg:contents max-lg:flex max-lg:flex-col max-lg:gap-1 max-lg:rounded-[calc(1.75rem-2px)] max-lg:bg-surface max-lg:p-2">
+              {/* The message box. While listening its edge becomes a slowly turning colour line. */}
+              <div
+                className={`rounded-[1.5rem] p-[2px] transition-colors max-lg:![background:transparent] max-lg:p-0 ${
+                  status === "listening" ? "voice-ring" : "bg-ink/25 focus-within:bg-teal"
+                }`}
+              >
+                <div className="rounded-[calc(1.5rem-2px)] bg-surface p-2 max-lg:p-0">
                   <div className="relative">
                     <textarea
                       ref={messageRef}
@@ -2034,8 +2059,9 @@ export function ReportWorkspace({
                               ? "Talk now. Your words appear here."
                               : "Speak your findings, or type them here"
                         }
-                      // Grows with the words, up to a few lines, then scrolls.
-                      className="max-h-40 min-h-16 w-full resize-none bg-transparent px-3 pt-2 [field-sizing:content] text-[1.02rem] leading-relaxed text-ink outline-none placeholder:text-ink-quiet"
+                      // Grows with the words, so a long dictation can be read whole: up to half
+                      // the screen on a laptop, 40% of what shows above a phone's keyboard, then scrolls.
+                      className="max-h-[50dvh] min-h-16 w-full resize-none bg-transparent px-3 pt-2 max-lg:max-h-[calc(var(--vvh,100dvh)*0.4)] max-lg:min-h-11 max-lg:pt-2.5 [field-sizing:content] text-[1.02rem] leading-relaxed text-ink outline-none placeholder:text-ink-quiet"
                     />
                     {/* Macros in the box are marked; pointing at one shows it. */}
                     <MacroHighlights
@@ -2050,8 +2076,9 @@ export function ReportWorkspace({
                 </div>
               </div>
 
-              {/* Below the box, apart from its edge: speak on the left, send typed words on the right. */}
-              <div className="flex items-center gap-3">
+              {/* Below the box, apart from its edge: speak on the left, send typed words on the right.
+                  Phone: inside the box, Copy on the left and Start on the right. */}
+              <div className="flex items-center gap-3 max-lg:gap-2">
                 <VoiceButton
                   status={status}
                   readLevel={dictation.readLevel}
@@ -2060,8 +2087,11 @@ export function ReportWorkspace({
                   disabled={busy || dictation.starting}
                   keyShortcut={shortcuts.dictate}
                   paused={paused}
-                  className="min-w-0 flex-1"
+                  className={`min-w-0 flex-1 max-lg:order-4 max-lg:flex-none max-lg:pl-[18px] max-lg:pr-[22px] ${
+                    status === "ready" ? "max-lg:!bg-teal-deep max-lg:!text-surface max-lg:shadow-[0_0_0_6px_rgb(15_118_110/0.12)]" : ""
+                  }`}
                 />
+                <span aria-hidden="true" className="flex-1 max-lg:order-2 lg:hidden" />
                 {/* Faded until something is typed. While the AI writes, it is the Stop button.
                     On a phone it shows only when it can be pressed; Copy stands beside Speak. */}
                 {busy ? (
@@ -2070,7 +2100,7 @@ export function ReportWorkspace({
                       type="button"
                       onClick={stopWriting}
                       aria-label="Stop writing"
-                      className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-ink text-white transition-[filter] hover:brightness-125 active:scale-[0.97]"
+                      className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-ink text-white transition-[filter] hover:brightness-125 active:scale-[0.97] max-lg:order-3"
                     >
                       <Stop weight="fill" className="h-5 w-5" />
                     </button>
@@ -2082,7 +2112,7 @@ export function ReportWorkspace({
                       onClick={() => send(Promise.resolve(draft))}
                       disabled={dictation.recording || dictation.starting || draft.trim() === ""}
                       aria-label="Update report"
-                      className={`grid h-14 w-14 shrink-0 place-items-center rounded-full bg-teal text-white transition-[opacity,filter] hover:brightness-110 disabled:cursor-default disabled:opacity-25 disabled:hover:brightness-100 ${
+                      className={`grid h-14 w-14 shrink-0 place-items-center rounded-full bg-teal text-white transition-[opacity,filter] max-lg:order-3 hover:brightness-110 disabled:cursor-default disabled:opacity-25 disabled:hover:brightness-100 ${
                         dictation.recording || dictation.starting || draft.trim() === "" ? "max-lg:hidden" : ""
                       }`}
                     >
@@ -2095,14 +2125,16 @@ export function ReportWorkspace({
                   onClick={() => copy(report)}
                   disabled={busy}
                   aria-label="Copy report"
-                  className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-ink/35 text-ink transition-colors active:scale-[0.97] active:bg-ink/[0.05] disabled:opacity-50 lg:hidden"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-ink/30 text-ink transition-colors active:scale-[0.97] active:bg-ink/[0.05] disabled:opacity-50 max-lg:order-1 lg:hidden"
                 >
                   <Copy weight="bold" className="h-5 w-5" />
                 </button>
               </div>
+              </div>
+              </div>
 
-              {/* Phone: the two closing steps on one shared track, under the microphone. */}
-              <div className="flex items-center gap-1 rounded-full bg-ink/[0.05] p-1 lg:hidden">
+              {/* Phone: the two closing steps on one shared track, above the box. */}
+              <div className="flex items-center gap-1 self-center rounded-full border border-line bg-surface p-1 max-lg:-order-1 lg:hidden">
                 <ValidateButton
                   getLines={() => editorRef.current?.getLines() ?? []}
                   fixText={(line, find, replace) => editorRef.current?.fixText(line, find, replace) ?? false}

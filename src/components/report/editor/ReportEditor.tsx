@@ -516,12 +516,17 @@ export function ReportEditor({
           {/* As wide as the sheet needs, so the space around it scrolls with it.
               A margin each side holds the page labels, as on a printed sheet. */}
           <div
-            className={`min-w-full py-9 ${pageHeightMm ? "w-max" : ""}`}
+            className={`min-w-full py-9 ${pageHeightMm ? "w-max" : "max-lg:!px-3 max-lg:pb-4 max-lg:pt-1"}`}
             style={{ paddingInline: pageHeightMm ? PAGE_MARGIN : 24 }}
           >
+            {/* On a phone the report is a white sheet of paper on the grey screen. */}
             <div
               ref={setSheet}
-              className={`relative mx-auto ${pageHeightMm ? "" : "max-w-[46rem]"}`}
+              className={`relative mx-auto ${
+                pageHeightMm
+                  ? ""
+                  : "max-w-[46rem] max-lg:rounded-[22px] max-lg:border max-lg:border-line max-lg:bg-surface max-lg:px-5 max-lg:py-6 max-lg:shadow-[0_10px_30px_-18px_rgb(11_31_29/0.3)]"
+              }`}
               style={{
                 fontFamily: `'${profile.font}', Arial, sans-serif`,
                 fontSize: `${profile.size}pt`,

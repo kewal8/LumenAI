@@ -27,7 +27,6 @@ import {
   Sun,
   UsersThree,
   type Icon,
-  Sparkle,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -36,7 +35,6 @@ import { SendFeedback } from "@/components/report/SendFeedback";
 import { Tip, TipProvider } from "@/components/Tip";
 import { Toaster } from "@/components/Toast";
 import { useTheme } from "@/components/landing/ThemeToggle";
-import { useUpdatesLeft } from "@/lib/updatesLeft";
 import { useSignOut } from "./SignOut";
 import { LogoMark as Logo } from "@/components/brand/Logo";
 import { SHOW_PRICING, SHOW_REFERRALS } from "@/lib/plans";
@@ -48,8 +46,6 @@ export type ShellUser = {
   isPlatformAdmin: boolean;
   /** No active plan yet: the report editor is closed. */
   locked?: boolean;
-  /** AI report updates left today (doctors only); null when the plan has no limit. */
-  updatesLeft?: number | null;
 };
 
 export type Area = "doctor" | "admin";
@@ -216,24 +212,6 @@ function NavLinks({
 const MENU_ITEM =
   "flex h-10 cursor-pointer select-none items-center gap-3 rounded-full px-3 text-[0.95rem] font-semibold text-ink outline-none data-[highlighted]:bg-ink/10";
 
-/** AI report updates left today, kept quiet under the doctor's name. */
-function UpdatesLeft({ fromServer }: { fromServer: number | null }) {
-  const left = useUpdatesLeft(fromServer);
-  // The pilot has no daily limit yet, so a stand-in number shows.
-  const shown = left ?? 999;
-  return (
-    <span
-      title={`${shown} AI report updates left today`}
-      className={`flex items-center gap-1 truncate text-[0.82rem] font-semibold tabular-nums ${
-        left !== null && left <= 10 ? "text-amber-deep" : "text-ink-soft"
-      }`}
-    >
-      <Sparkle weight="fill" className="h-3.5 w-3.5 shrink-0 text-teal" />
-      {shown}
-    </span>
-  );
-}
-
 function UserMenu({
   user,
   area,
@@ -269,11 +247,10 @@ function UserMenu({
           <>
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block truncate text-[0.95rem] font-bold text-ink">{user.name}</span>
-              {area === "doctor" ? (
-                <UpdatesLeft fromServer={user.updatesLeft ?? null} />
-              ) : (
-                <span className="t-meta block truncate">{user.organisation ?? user.email}</span>
-              )}
+              {/* A solo doctor's practice carries their own name, so the email shows instead. */}
+              <span className="t-meta block truncate">
+                {user.organisation && user.organisation !== user.name ? user.organisation : user.email}
+              </span>
             </span>
             <CaretUpDown weight="bold" className="h-4 w-4 shrink-0 text-ink-quiet" />
           </>
