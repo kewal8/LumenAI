@@ -1,5 +1,6 @@
 import { CaretRight, Heart } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
+import { MobileNav } from "./MobileNav";
 import { ThemeToggle } from "./ThemeToggle";
 import { LogoMark, Wordmark } from "@/components/brand/Logo";
 
@@ -63,27 +64,31 @@ export function SiteHeader() {
     <div className={`sticky top-3 z-50 ${SHELL}`}>
       <nav
         aria-label="Main"
-        className="flex items-center justify-between gap-4 rounded-full bg-surface py-2 pl-6 pr-2 shadow-[0_8px_30px_-12px_rgb(8_48_45/0.28),0_1px_3px_rgb(8_48_45/0.1)]"
+        className="relative flex items-center justify-between gap-4 rounded-full bg-surface py-2 pl-6 pr-2 shadow-[0_8px_30px_-12px_rgb(8_48_45/0.28),0_1px_3px_rgb(8_48_45/0.1)]"
       >
         <Link href="/" className="text-[1.35rem] font-bold tracking-[-0.04em]">
           <LogoMark className="h-7 w-auto" />
         </Link>
-        <div className="hidden items-center gap-7 text-[0.98rem] md:flex">
+        <div className="hidden items-center gap-7 text-[0.98rem] lg:flex">
           {NAV_LINKS.map((link) => (
             <Link key={link.href} href={link.href} className="transition-colors hover:text-teal">
               {link.label}
             </Link>
           ))}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 max-lg:gap-1">
           <ThemeToggle />
           <Link
             href="/login"
-            className="hidden text-[0.98rem] transition-colors hover:text-teal sm:inline"
+            className="inline-flex items-center whitespace-nowrap text-[0.98rem] transition-colors hover:text-teal max-lg:min-h-11 max-lg:px-3 max-lg:font-semibold"
           >
             Sign in
           </Link>
-          <PrimaryButton size="sm">Book a demo</PrimaryButton>
+          <span className="hidden lg:block">
+            <PrimaryButton size="sm">Book a demo</PrimaryButton>
+          </span>
+          {/* On a phone or tablet the page links and Book a demo are in here. */}
+          <MobileNav links={NAV_LINKS} demoHref={DEMO_URL} />
         </div>
       </nav>
     </div>
