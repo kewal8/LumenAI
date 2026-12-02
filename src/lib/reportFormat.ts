@@ -119,7 +119,7 @@ export function buildPrintHtml(
 ) {
   const header = letterhead?.header ? `<img src="${letterhead.header}" alt="">` : "";
   const footer = letterhead?.footer ? `<img src="${letterhead.footer}" alt="">` : "";
-  // The table's header and footer groups are what browsers repeat on each sheet.
+  // For print this is laid out again as A4 sheets (lib/printSheets.ts); the preview shows it as it is.
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(documentTitle)}</title><style>
 @page{size:A4;margin:0}
 html,body{margin:0;padding:0;background:#fff}
@@ -129,6 +129,8 @@ img{display:block}
 thead img,tfoot img{width:100%;height:auto}
 .body{padding:${header ? "6mm" : "18mm"} 18mm ${footer ? "6mm" : "18mm"}}
 tfoot td{vertical-align:bottom}
+tbody td{vertical-align:top}
+@media screen{table{height:100vh}}
 .body p,.body li{line-height:1.35;orphans:1;widows:1}
 .body ul,.body ol{padding-left:2em}
 .body li{padding-left:.3em}

@@ -595,6 +595,15 @@ html[data-report-focus] [data-app-nav] {
   #print-root {
     display: none !important;
   }
+  /* Laid out out of sight for a moment, to find where each sheet ends. */
+  #print-root[data-measuring] {
+    display: block !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: -10000px !important;
+    width: 210mm !important;
+    visibility: hidden !important;
+  }
 }
 @media print {
   html:has(#print-root),

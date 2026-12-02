@@ -705,7 +705,10 @@ export function ReportWorkspace({
   useEffect(() => {
     const imagesLoading =
       Boolean(identitySummary.imagesVersion) && !identity.headerImage && !identity.footerImage && !identity.signatureImage;
-    return printInsteadOfScreen(() => (!reviewedRef.current || imagesLoading ? null : printHtml()));
+    return printInsteadOfScreen(
+      () => (!reviewedRef.current || imagesLoading ? null : printHtml()),
+      [identity.headerImage, identity.footerImage, identity.signatureImage],
+    );
   });
 
   async function copy(next: Report) {

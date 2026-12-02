@@ -5,6 +5,8 @@
 // this: phone browsers ignore frame.print() and print the whole app instead,
 // with its buttons lying over the findings.
 
+import { SHEET_CSS, layOutSheets } from "./printSheets";
+
 const ROOT = "print-root";
 const STYLE = "print-page-style";
 
@@ -12,6 +14,8 @@ let placed: string | null = null;
 /** The page was put there by a Print button, not by the browser's own menu. */
 let byButton = false;
 let titleBefore: string | null = null;
+/** Letterhead and signature images held ready, so a page using them has them at once. */
+const ready = new Map<string, HTMLImageElement>();
 
 /** Takes the printed page back out, once the person is using the app again. */
 function clearPrintPage() {
@@ -29,7 +33,6 @@ function clearPrintPage() {
 function placePrintPage(html: string) {
   const root = document.getElementById(ROOT);
   if (root && placed === html) return root;
-  const button = byButton;
   clearPrintPage();
 
   const page = new DOMParser().parseFromString(html, "text/html");
@@ -46,14 +49,13 @@ function placePrintPage(html: string) {
   host.id = ROOT;
   host.setAttribute("aria-hidden", "true");
   const shadow = host.attachShadow({ mode: "open" });
-  shadow.innerHTML = `<style>:host{all:initial;display:block;background:#fff;color:#000}\n${css}</style>${page.body.innerHTML}`;
+  shadow.innerHTML = `<style>:host{all:initial;display:block;background:#fff;color:#000}\n${css}${SHEET_CSS}</style>${page.body.innerHTML}`;
   document.body.append(host);
 
   // A saved PDF is named after the document.
   titleBefore = document.title;
   if (page.title) document.title = page.title;
   placed = html;
-  byButton = button;
 
   // Kept until the app is touched again. A phone builds its pages after print()
   // has returned, and again when the paper is changed, so afterprint is too early.
@@ -62,14 +64,30 @@ function placePrintPage(html: string) {
   return host;
 }
 
+/** Sheets the placed page, once its images have their size. False while one has not loaded. */
+function sheetPrintPage(host: HTMLElement) {
+  const root = host.shadowRoot!;
+  if (!root.querySelector("table")) return true;
+  if ([...root.querySelectorAll("img")].some((image) => !image.complete)) return false;
+  host.setAttribute("data-measuring", "");
+  layOutSheets(root);
+  host.removeAttribute("data-measuring");
+  return true;
+}
+
 /** Opens the print window for this page. False when the browser cannot print. */
 export async function printPage(html: string) {
   if (typeof window.print !== "function") return false;
-  const host = placePrintPage(html);
+  const drawn = (host: HTMLElement) =>
+    Promise.all([...host.shadowRoot!.querySelectorAll("img")].map((image) => image.decode().catch(() => {})));
   // Letterhead and signature must be drawn before the pages are made.
-  await Promise.all([...host.shadowRoot!.querySelectorAll("img")].map((image) => image.decode().catch(() => {})));
-  // Touched while the images were being read: put it back.
-  placePrintPage(html);
+  await drawn(placePrintPage(html));
+  // Touched while the images were being read: put back.
+  const host = placePrintPage(html);
+  sheetPrintPage(host);
+  await drawn(host);
+  // Touched again: the images are ready now, so this one cannot be interrupted.
+  if (!host.isConnected) sheetPrintPage(placePrintPage(html));
   byButton = true;
   window.print();
   return true;
@@ -79,16 +97,27 @@ export async function printPage(html: string) {
  * For a screen that holds a report: printing from the browser's own menu gives
  * the report too, never a picture of the app. `getHtml` returns null when the
  * report cannot be printed yet; the paper then says to use the Print button.
+ * `images` are the ones it uses, kept loaded: the browser's menu does not wait.
  * Returns a function that stops it.
  */
-export function printInsteadOfScreen(getHtml: () => string | null) {
+export function printInsteadOfScreen(getHtml: () => string | null, images: (string | null)[] = []) {
+  for (const src of ready.keys()) if (!images.includes(src)) ready.delete(src);
+  for (const src of images) {
+    if (!src || ready.has(src)) continue;
+    const image = new Image();
+    image.src = src;
+    image.decode().catch(() => {});
+    ready.set(src, image);
+  }
   const html = document.documentElement;
   html.setAttribute("data-print-report", "");
   const before = () => {
+    // The Print button's own page is in place.
+    if (byButton) return;
     const page = getHtml();
-    if (page) placePrintPage(page);
-    // Never an earlier version of the report; a page the Print button just placed stays.
-    else if (!byButton) clearPrintPage();
+    // Without the letterhead's images it is not the doctor's report, and an earlier
+    // version is never printed: the paper says to use the Print button.
+    if (!page || !sheetPrintPage(placePrintPage(page))) clearPrintPage();
   };
   window.addEventListener("beforeprint", before);
   return () => {
