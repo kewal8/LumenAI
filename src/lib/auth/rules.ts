@@ -30,3 +30,6 @@ export function safeNextPath(value: string | null | undefined) {
 export function homePath(isPlatformAdmin: boolean) {
   return isPlatformAdmin ? "/admin" : "/report";
 }
+
+/** One account is signed in on at most this many devices (browsers) at once. */
+export const MAX_DEVICES = 3;

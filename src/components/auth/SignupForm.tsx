@@ -36,6 +36,9 @@ export function SignupForm({ referralCode = "" }: { referralCode?: string }) {
     // Filled in when the doctor arrived from someone's referral link.
     referralCode,
   });
+  // Typed twice so a slip of the finger does not lock the doctor out.
+  const [retyped, setRetyped] = useState("");
+  const mismatch = retyped !== "" && retyped !== details.password;
   const [signupId, setSignupId] = useState<string | null>(null);
   const [devCode, setDevCode] = useState("");
   const [code, setCode] = useState("");
@@ -59,6 +62,10 @@ export function SignupForm({ referralCode = "" }: { referralCode?: string }) {
 
   async function sendCode(event?: React.FormEvent) {
     event?.preventDefault();
+    if (retyped !== details.password) {
+      setError("The two passwords are not the same. Type them again.");
+      return;
+    }
     setBusy(true);
     setError("");
     const result = await send<{ id: string; devCode?: string }>("POST", "/api/auth/signup", details);
@@ -190,6 +197,18 @@ export function SignupForm({ referralCode = "" }: { referralCode?: string }) {
         hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
       />
       <Field
+        id="retype-password"
+        label="Retype password"
+        type="password"
+        value={retyped}
+        onChange={(value) => {
+          setRetyped(value);
+          setError("");
+        }}
+        autoComplete="new-password"
+        hint={mismatch ? "Not the same as the password above." : "Type the same password again."}
+      />
+      <Field
         id="phone"
         label="Mobile number"
         type="tel"
@@ -212,7 +231,7 @@ export function SignupForm({ referralCode = "" }: { referralCode?: string }) {
       <SubmitButton
         busy={busy}
         busyLabel="Sending your code"
-        disabled={!details.firstName.trim() || !details.lastName.trim() || !details.email || !details.password || !details.phone}
+        disabled={!details.firstName.trim() || !details.lastName.trim() || !details.email || !details.password || retyped !== details.password || !details.phone}
       >
         Create account
       </SubmitButton>

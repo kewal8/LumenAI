@@ -1,6 +1,6 @@
 import { burnPasswordCheck, verifyPassword } from "@/lib/auth/crypto";
 import { clientIp, fail, handle } from "@/lib/auth/respond";
-import { homePath, normaliseEmail } from "@/lib/auth/rules";
+import { MAX_DEVICES, homePath, normaliseEmail } from "@/lib/auth/rules";
 import { createSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 
@@ -24,8 +24,11 @@ export const POST = handle(async (request) => {
       where lower(email) = ${email} and not succeeded
         and created_at > now() - interval '15 minutes'
     `,
+    // With it, how many devices the account is signed in on now.
     sql`
-      select id, password_hash, disabled_at, is_platform_admin from users where lower(email) = ${email}
+      select id, password_hash, disabled_at, is_platform_admin,
+             (select count(*)::int from sessions s where s.user_id = users.id and s.expires_at > now()) as devices
+      from users where lower(email) = ${email}
     `,
   ]);
   if (failures >= MAX_FAILURES) {
@@ -47,6 +50,18 @@ export const POST = handle(async (request) => {
     await logged;
     return fail(403, "This account has been turned off. Contact your administrator.");
   }
+
+  // Signed in on too many devices: nothing changes until the person chooses to
+  // sign the others out. The password was right, so this is not a failed attempt.
+  const signOutOthers = body.signOutOthers === true;
+  if (user.devices >= MAX_DEVICES && !signOutOthers) {
+    await logged;
+    return Response.json(
+      { error: `This account is already signed in on ${MAX_DEVICES} devices.`, deviceLimit: true },
+      { status: 409 },
+    );
+  }
+  if (signOutOthers) await sql`delete from sessions where user_id = ${user.id}`;
 
   // The attempt, the last sign-in time and the new session are written together.
   await Promise.all([

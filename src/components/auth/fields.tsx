@@ -175,7 +175,7 @@ export async function send<Data = unknown>(
   method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
-): Promise<{ error: string; data?: Data }> {
+): Promise<{ error: string; data?: Data; status?: number }> {
   try {
     const response = await fetch(path, {
       method,
@@ -184,7 +184,7 @@ export async function send<Data = unknown>(
     });
     const data = await response.json().catch(() => ({}));
     if (response.ok) return { error: "", data };
-    return { error: data.error ?? "Something went wrong. Try again." };
+    return { error: data.error ?? "Something went wrong. Try again.", status: response.status };
   } catch {
     return { error: "Could not reach the server. Check your connection and try again." };
   }
