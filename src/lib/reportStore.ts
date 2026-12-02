@@ -1,3 +1,4 @@
+import { repairReport } from "@/lib/reportDoc";
 import type { CurrentUser } from "@/lib/auth/session";
 import { asUuid, db } from "@/lib/db";
 import { likePattern, offsetOf, type ListParams, type Paged } from "@/lib/listQuery";
@@ -113,7 +114,7 @@ export async function findReport(user: CurrentUser, id: string): Promise<SavedRe
     ? {
         id: row.id,
         template: row.template,
-        report: row.content,
+        report: repairReport(row.content, row.template?.doc),
         createdAt: row.created_at.toISOString(),
         updatedAt: row.updated_at.toISOString(),
         finalizedAt: row.finalized_at ? row.finalized_at.toISOString() : null,

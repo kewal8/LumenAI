@@ -89,6 +89,53 @@ export function nodeText(node: DocNode): string {
   return node.text ?? (node.content ?? []).map(nodeText).join("");
 }
 
+/** Roles of a report's title and headings, which can be headings or a template's own paragraphs. */
+export const HEADING_ROLES = new Set(["title", "section", "impression"]);
+
+/**
+ * A saved report whose title or headings lost their role (an editor bug in
+ * November 2026 made the title an impression item and "Impression:" a finding),
+ * put right from the template it was made from. Words written on one of the
+ * template's blank lines become report lines. The wording is never changed.
+ */
+export function repairReport(report: Report, templateDoc: unknown): Report {
+  if (!report.doc) return report;
+  const doc = structuredClone(report.doc) as DocNode;
+  const all = blocks(doc);
+  let changed = false;
+
+  for (const heading of templateDoc ? blocks(templateDoc as DocNode) : []) {
+    const role = heading.attrs?.role as string | undefined;
+    const sectionId = heading.attrs?.sectionId ?? null;
+    if (!role || !HEADING_ROLES.has(role)) continue;
+    if (all.some((block) => block.attrs?.role === role && (block.attrs.sectionId ?? null) === sectionId)) continue;
+    const text = nodeText(heading).trim();
+    const same = all.filter((block) => text && !block.attrs?.role && nodeText(block).trim() === text);
+    // A title is at the top; the impression comes last.
+    const block = role === "impression" ? same.at(-1) : same[0];
+    if (!block) continue;
+    block.attrs = { ...block.attrs, role, sectionId, lineId: null, impression: null, status: null, source: null, base: null, warnings: [] };
+    changed = true;
+  }
+
+  let section = all.find((block) => typeof block.attrs?.sectionId === "string")?.attrs?.sectionId as string | undefined;
+  let inImpression = false;
+  for (const block of all) {
+    const attrs = block.attrs ?? {};
+    if (typeof attrs.sectionId === "string") {
+      section = attrs.sectionId;
+      inImpression = false;
+    }
+    if (attrs.role === "impression" || attrs.impression) inImpression = true;
+    if (attrs.role !== "gap" || !nodeText(block).trim() || (!section && !inImpression)) continue;
+    block.attrs = inImpression
+      ? { ...attrs, role: null, impression: true }
+      : { ...attrs, role: null, lineId: newLineId(section!), sectionId: section, status: "edited", source: null, warnings: [] };
+    changed = true;
+  }
+  return changed ? { ...docToReport(doc, report), doc } : report;
+}
+
 /** Every heading and paragraph in reading order, including those inside lists. */
 function blocks(node: DocNode, found: DocNode[] = []) {
   for (const child of node.content ?? []) {

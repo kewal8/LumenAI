@@ -3,12 +3,10 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { toast } from "@/components/Toast";
-import { newLineId, type PatchPlan } from "@/lib/reportDoc";
+import { HEADING_ROLES, newLineId, type PatchPlan } from "@/lib/reportDoc";
 
 /** Marks a change made by a dictation, so it is not mistaken for typing. */
 const PATCH = "reportPatch";
-/** Roles only a heading has; a paragraph carrying one was split off a heading. */
-const HEADING_ROLES = new Set(["title", "section", "impression"]);
 
 function attribute(name: string, dataName: string) {
   return {
@@ -226,13 +224,33 @@ export const ReportLines = Extension.create({
           const set = (pos: number, attrs: Record<string, unknown>) => {
             fix = (fix ?? newState.tr).setNodeMarkup(pos, undefined, attrs);
           };
+          // Text above the first section belongs to it: never to the impression.
+          const firstSection = firstSectionId(newState.doc) ?? firstSectionId(oldState.doc);
+          // Where the impression starts; an impression line pasted above it is a finding.
+          const impressionAt = findBlock(newState.doc, (node) => node.attrs.role === "impression", true)?.pos ?? null;
+          let previous: { node: PMNode; pos: number } | null = null;
 
           newState.doc.descendants((node, pos) => {
-            // Enter at the end of a heading starts a paragraph that copies the heading's
-            // role. It is a report line the doctor is typing, not a heading.
-            const headingCopy = node.type.name === "paragraph" && HEADING_ROLES.has(node.attrs.role);
+            if (!node.isTextblock) return;
+            const above = previous;
+            previous = { node, pos };
+            // Enter in a heading leaves two blocks with its role, one right after the other.
+            // A template's own title and headings are paragraphs too, so the role alone says nothing.
+            let headingCopy =
+              node.type.name === "paragraph" &&
+              HEADING_ROLES.has(node.attrs.role) &&
+              above !== null &&
+              above.node.attrs.role === node.attrs.role &&
+              above.node.attrs.sectionId === node.attrs.sectionId;
+            // Enter before the first letter: the blank one above is the new line, this is the heading.
+            if (headingCopy && above!.node.type.name === "paragraph" && !above!.node.textContent.trim() && node.textContent.trim()) {
+              set(above!.pos, { ...above!.node.attrs, role: "gap", sectionId: null });
+              headingCopy = false;
+            }
+            // Words written on one of the template's blank lines are part of the report.
+            const writtenOn = node.attrs.role === "gap" && Boolean(node.textContent.trim());
             // Headings, and a template's own title, heading and blank-line paragraphs.
-            if (node.type.name === "heading" || (node.attrs.role && !headingCopy)) {
+            if (node.type.name === "heading" || (node.attrs.role && !headingCopy && !writtenOn)) {
               if (node.attrs.role === "section") {
                 section = node.attrs.sectionId;
                 inImpression = false;
@@ -241,7 +259,7 @@ export const ReportLines = Extension.create({
               return;
             }
             if (node.type.name !== "paragraph") return;
-            if (node.attrs.impression) {
+            if (node.attrs.impression && (impressionAt === null || pos > impressionAt)) {
               inImpression = true;
               return;
             }
@@ -266,17 +284,24 @@ export const ReportLines = Extension.create({
             }
 
             // A paragraph with no identity, or a copy of another line's.
-            if (inImpression || !section) {
+            const home = section ?? firstSection;
+            if (inImpression) {
               set(pos, { ...node.attrs, role: null, lineId: null, sectionId: null, impression: true, status: null, source: null, warnings: [] });
+            } else if (!home) {
+              // No section anywhere, as in a template being written: nothing to belong to.
+              if (node.attrs.role || node.attrs.impression || node.attrs.lineId) {
+                set(pos, { ...node.attrs, role: null, lineId: null, sectionId: null, impression: null, status: null, source: null, warnings: [] });
+              }
             } else {
-              const fresh = newLineId(section);
+              const fresh = newLineId(home);
               seen.add(fresh);
               const same = known.get(node.textContent.trim());
               set(pos, {
                 ...node.attrs,
                 role: null,
+                impression: null,
                 lineId: fresh,
-                sectionId: section,
+                sectionId: home,
                 status: same?.status ?? "edited",
                 source: same?.source ?? null,
                 warnings: [],
@@ -312,10 +337,16 @@ export const ReportLines = Extension.create({
   },
 });
 
-function findBlock(doc: PMNode, match: (node: PMNode) => boolean) {
+/** The section the document starts with. */
+function firstSectionId(doc: PMNode) {
+  return (findBlock(doc, (node) => typeof node.attrs.sectionId === "string", true)?.node.attrs.sectionId ?? null) as string | null;
+}
+
+/** The last block that matches, or the first. */
+function findBlock(doc: PMNode, match: (node: PMNode) => boolean, first = false) {
   let found: { node: PMNode; pos: number } | null = null;
   doc.descendants((node, pos) => {
-    if (match(node)) found = { node, pos };
+    if (match(node) && !(first && found)) found = { node, pos };
   });
   return found as { node: PMNode; pos: number } | null;
 }
