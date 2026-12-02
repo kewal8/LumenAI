@@ -28,6 +28,7 @@ import {
 import { DictionaryManager } from "@/components/app/DictionaryManager";
 import { StyleProfileForm } from "@/components/app/StyleProfileForm";
 import { MacrosManager } from "@/components/app/MacrosManager";
+import { MicrophonePicker } from "@/components/report/MicrophonePicker";
 import { Page, PageHeader, Section } from "@/components/app/ui";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -165,6 +166,18 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           description="How speaking works on the report screen."
         >
           <FloatingBoxSetting enabled={row?.floating_box !== false} />
+        </Section>
+      )}
+
+      {tab === "dictation" && (
+        <Section
+          icon={<Microphone weight="fill" className="h-5 w-5" />}
+          title="Microphone"
+          description="The one dictation listens to. Remembered on this computer, so each computer can have its own."
+        >
+          <div className="max-w-xl">
+            <MicrophonePicker />
+          </div>
         </Section>
       )}
 

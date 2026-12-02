@@ -3,7 +3,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
 import { Switch } from "@base-ui/react/switch";
-import { ChatCircleSlash, DotsThree, FilePlus, SlidersHorizontal, X } from "@phosphor-icons/react";
+import { ChatCircleSlash, DotsThree, FilePlus, Microphone, SlidersHorizontal, X } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Spinner } from "@/components/Spinner";
 import { toast } from "@/components/Toast";
@@ -14,6 +14,7 @@ import type { DocNode } from "@/lib/reportDoc";
 import type { MacroMode } from "@/lib/macros";
 import Link from "next/link";
 import { MACRO_MARK } from "./macroMark";
+import { MicrophonePicker } from "./MicrophonePicker";
 import { MODALITIES } from "@/lib/templateDoc";
 
 const MENU_ITEM =
@@ -50,6 +51,7 @@ export function AssistantMenu({
   const [options, setOptions] = useState(false);
   const [saving, setSaving] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [microphone, setMicrophone] = useState(false);
 
   return (
     <>
@@ -68,6 +70,10 @@ export function AssistantMenu({
               <Menu.Item className={MENU_ITEM} onClick={() => setOptions(true)}>
                 <SlidersHorizontal className="h-5 w-5" />
                 Options
+              </Menu.Item>
+              <Menu.Item className={MENU_ITEM} onClick={() => setMicrophone(true)}>
+                <Microphone className="h-5 w-5" />
+                Microphone
               </Menu.Item>
               <Menu.Item className={MENU_ITEM} onClick={() => setSaving(true)}>
                 <FilePlus className="h-5 w-5" />
@@ -94,6 +100,25 @@ export function AssistantMenu({
       {saving && (
         <SaveAsTemplate getDoc={getDoc} suggestedName={suggestedName} onClose={() => setSaving(false)} />
       )}
+
+      <Dialog.Root open={microphone} onOpenChange={setMicrophone}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className={BACKDROP} />
+          <Dialog.Popup className={POPUP}>
+            <div className="flex items-start justify-between gap-4">
+              <Dialog.Title className="text-[1.3rem] font-semibold tracking-[-0.02em]">Microphone</Dialog.Title>
+              <Dialog.Close aria-label="Close" className="-mr-2 -mt-1 grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-ink/[0.08]">
+                <X weight="bold" className="h-5 w-5" />
+              </Dialog.Close>
+            </div>
+            <Dialog.Description className="mb-5 mt-1 text-ink-soft">
+              The one dictation listens to, on this computer.
+            </Dialog.Description>
+            {/* Opened only while showing, so the test bar does not hold the microphone. */}
+            {microphone && <MicrophonePicker />}
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       <Dialog.Root open={clearing} onOpenChange={setClearing}>
         <Dialog.Portal>

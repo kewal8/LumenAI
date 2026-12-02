@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { openMicrophone } from "./microphone";
 
 export type Word = { text: string; confidence: number };
 
@@ -20,6 +21,8 @@ export const MICROPHONE_MESSAGES = {
     "The microphone is blocked for Radmatic. Click the lock icon beside the web address at the top of the screen, change Microphone to Allow, then reload this page.",
   missing:
     "No microphone was found. Plug in a headset or microphone, then press Start speaking again.",
+  disconnected:
+    "Your microphone was disconnected. Plug it back in, or choose another one in the ⋯ menu, then press Start.",
   busy: "The microphone is being used by another program, such as a video call. Close that program, then press Start speaking again.",
   unsupported:
     "This browser cannot use the microphone here. Open Radmatic in Google Chrome or Microsoft Edge.",
@@ -125,9 +128,16 @@ export function useDictation({ model, language, keyterms, onWords }: Options) {
       if (!tokenRes.ok) throw new Error(tokenBody.error);
 
       if (!navigator.mediaDevices?.getUserMedia) throw new Error(MICROPHONE_MESSAGES.unsupported);
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // The microphone chosen on this computer, or its default one.
+      const stream = await openMicrophone();
       streamRef.current = stream;
       setAccess("allowed");
+      // Unplugged while listening: stop cleanly. The words heard so far stay.
+      stream.getAudioTracks()[0]?.addEventListener("ended", () => {
+        if (streamRef.current !== stream) return;
+        setError(MICROPHONE_MESSAGES.disconnected);
+        void stop();
+      });
 
       try {
         const context = new AudioContext();
