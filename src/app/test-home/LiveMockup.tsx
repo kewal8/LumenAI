@@ -31,7 +31,7 @@ function nextStep(step: Step, control: string): Step | "signed" | null {
   }
 }
 
-export function LiveMockup() {
+export function LiveMockup({ theme = "auto" }: { theme?: "auto" | "light" }) {
   const [step, setStep] = useState<Step>("Start a report");
   const [toast, setToast] = useState<string | null>(null);
 
@@ -56,7 +56,7 @@ export function LiveMockup() {
   }
 
   return (
-    <div className="mock-stage">
+    <div className={theme === "light" ? "mock-stage mock-always-light" : "mock-stage"}>
       <style>{CSS}</style>
       <div className="mock-phone" onClick={onClick}>
         <div className="mock-dark" dangerouslySetInnerHTML={{ __html: screen("dark", step) }} />
@@ -76,7 +76,11 @@ const CSS = `
 .mock-phone{position:relative;width:100vw;height:100dvh;overflow:hidden}
 .mock-dark,.mock-light{width:100%;height:100%}
 .mock-phone button,.mock-phone a{cursor:pointer}
+.mock-phone article ul{list-style:disc}
 .mock-light{display:none}
+.mock-always-light{background:#dfe3e3}
+.mock-always-light .mock-dark{display:none}
+.mock-always-light .mock-light{display:block}
 @media (prefers-color-scheme: light){
   .mock-stage{background:#dfe3e3}
   .mock-dark{display:none}

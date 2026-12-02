@@ -15,6 +15,7 @@ const PUBLIC_PAGES = new Set([
   "/reset-password",
   // Static phone design study for investors: made-up content, no data.
   "/test-home",
+  "/test-home-white",
   // What a phone reads to add Radmatic to its home screen.
   "/manifest.webmanifest",
 ]);
