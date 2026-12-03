@@ -15,7 +15,7 @@ import {
 import {
   CanvasSetting,
   FloatingBoxSetting,
-  LetterheadForm,
+  LetterheadsManager,
   ShortcutsForm,
   SignatureForm,
 } from "@/components/app/ReportIdentityForms";
@@ -36,6 +36,7 @@ import { parsePasteProfile } from "@/lib/reportFormat";
 import { listMacros } from "@/lib/macroStore";
 import { listDictionaryWords } from "@/lib/spelling/dictionary";
 import { getIdentity } from "@/lib/reportIdentity";
+import { listLetterheads } from "@/lib/letterheads";
 import { parseShortcuts } from "@/lib/shortcuts";
 import { PROFILE_MAX, REPORTS_PER_BUILD, getStyleProfile } from "@/lib/styleProfile";
 
@@ -62,11 +63,12 @@ type Tab = (typeof TABS)[number]["id"];
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const [user, { tab: wanted }] = await Promise.all([requireUser(), searchParams]);
   const tab: Tab = TABS.find((item) => item.id === wanted)?.id ?? "profile";
-  const [[row], identity, macros, words] = await Promise.all([
+  const [[row], identity, macros, words, letterheads] = await Promise.all([
     db()`select paste_profile, shortcuts, floating_box, macro_mode, a4_canvas from users where id = ${user.id}`,
     getIdentity(user.id),
     tab === "macros" ? listMacros(user.id) : [],
     tab === "dictionary" && user.org ? listDictionaryWords(user.org.id) : [],
+    tab === "letterhead" ? listLetterheads(user.id) : [],
   ]);
   const style = tab === "style" ? await getStyleProfile(user.id) : null;
 
@@ -132,10 +134,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       {tab === "letterhead" && (
         <Section
           icon={<FileText weight="fill" className="h-5 w-5" />}
-          title="Report letterhead"
-          description="Header and footer for reports you print or save as PDF. A copied report never carries it."
+          title="Report letterheads"
+          description="Header and footer for reports you print or save as PDF, one for each place you report for. The default is printed. A copied report never carries it."
         >
-          <LetterheadForm identity={identity} />
+          <LetterheadsManager letterheads={letterheads} enabled={identity.letterheadEnabled} />
         </Section>
       )}
 

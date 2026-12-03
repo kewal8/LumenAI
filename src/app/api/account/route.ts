@@ -2,7 +2,6 @@ import { apiUser, fail, handle } from "@/lib/auth/respond";
 import { db } from "@/lib/db";
 import { parsePasteProfile } from "@/lib/reportFormat";
 import {
-  LETTERHEAD_IMAGE_LIMIT,
   SIGNATURE_IMAGE_LIMIT,
   SIGNATURE_TEXT_LIMIT,
   getIdentity,
@@ -46,7 +45,7 @@ export const PATCH = handle(async (request) => {
     await sql`update users set shortcuts = ${shortcuts}::jsonb where id = ${user.id}`;
   }
 
-  if (body.signature !== undefined || body.letterhead !== undefined) {
+  if (body.signature !== undefined || typeof body.letterheadEnabled === "boolean") {
     const identity = { ...(await getIdentity(user.id)) };
 
     if (body.signature !== undefined) {
@@ -58,15 +57,9 @@ export const PATCH = handle(async (request) => {
       identity.signatureImage = image;
     }
 
-    if (body.letterhead !== undefined) {
-      const header = parseImage(body.letterhead?.header, LETTERHEAD_IMAGE_LIMIT);
-      if (header && typeof header === "object") return fail(400, header.error);
-      const footer = parseImage(body.letterhead?.footer, LETTERHEAD_IMAGE_LIMIT);
-      if (footer && typeof footer === "object") return fail(400, footer.error);
-      identity.headerImage = header;
-      identity.footerImage = footer;
-      identity.letterheadEnabled = body.letterhead?.enabled === true && Boolean(header || footer);
-    }
+    // Whether printed reports carry the default letterhead. The letterheads
+    // themselves are saved through /api/letterheads.
+    if (typeof body.letterheadEnabled === "boolean") identity.letterheadEnabled = body.letterheadEnabled;
 
     await saveIdentity(user.id, identity);
   }

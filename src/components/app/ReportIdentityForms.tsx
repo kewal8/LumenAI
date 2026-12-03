@@ -3,15 +3,16 @@
 import { toast } from "@/components/Toast";
 import { Spinner } from "@/components/Spinner";
 import { Switch } from "@base-ui/react/switch";
-import { CheckCircle, Trash, UploadSimple } from "@phosphor-icons/react";
+import { CheckCircle, PencilSimple, Plus, Trash, UploadSimple } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { FieldLabel, FormError, send } from "@/components/auth/fields";
+import { Field, FieldLabel, FormError, send } from "@/components/auth/fields";
+import { LETTERHEADS_LIMIT, type Letterhead } from "@/lib/letterheads";
+import { ConfirmAction } from "./TeamClient";
 import {
   LETTERHEAD_IMAGE_LIMIT,
   SIGNATURE_IMAGE_LIMIT,
   SIGNATURE_TEXT_LIMIT,
-  type ReportIdentity,
 } from "@/lib/reportIdentity";
 import {
   DEFAULT_SHORTCUTS,
@@ -276,31 +277,223 @@ export function SignatureForm({ text: initialText, image: initialImage }: { text
   );
 }
 
-export function LetterheadForm({ identity }: { identity: ReportIdentity }) {
-  const [header, setHeader] = useState(identity.headerImage);
-  const [footer, setFooter] = useState(identity.footerImage);
-  const [enabled, setEnabled] = useState(identity.letterheadEnabled);
-  const { busy, error, saved, save, setError, touch } = useSave();
-  const hasImage = Boolean(header || footer);
-  const unchanged =
-    header === identity.headerImage && footer === identity.footerImage && enabled === identity.letterheadEnabled;
+/**
+ * The doctor's letterheads: one per hospital or centre they report for. The
+ * default one is printed; the switch above turns printing it on or off.
+ */
+export function LetterheadsManager({ letterheads, enabled: initialEnabled }: { letterheads: Letterhead[]; enabled: boolean }) {
+  const router = useRouter();
+  const [enabled, setEnabled] = useState(initialEnabled);
+  // The letterhead being edited, "new" for one being added, or null for the list.
+  const [editing, setEditing] = useState<Letterhead | "new" | null>(null);
+  const [making, setMaking] = useState<string | null>(null);
+  const hasAny = letterheads.length > 0;
+
+  async function toggle(next: boolean) {
+    setEnabled(next);
+    const result = await send("PATCH", "/api/account", { letterheadEnabled: next });
+    if (result.error) {
+      setEnabled(!next);
+      toast.error(result.error);
+      return;
+    }
+    toast.success(next ? "Letterhead turned on" : "Letterhead turned off");
+    router.refresh();
+  }
+
+  async function makeDefault(letterhead: Letterhead) {
+    setMaking(letterhead.id);
+    const result = await send("PATCH", `/api/letterheads/${letterhead.id}`, { makeDefault: true });
+    setMaking(null);
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success(`${letterhead.name} is now the default`);
+    router.refresh();
+  }
+
+  if (editing) {
+    return (
+      <LetterheadEditor
+        letterhead={editing === "new" ? null : editing}
+        first={!hasAny}
+        onDone={() => setEditing(null)}
+      />
+    );
+  }
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        save({ letterhead: { header, footer, enabled: enabled && hasImage } });
-      }}
-      className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]"
-      noValidate
-    >
+    <div className="flex max-w-3xl flex-col gap-5">
+      <label
+        className={`flex items-center justify-between gap-4 rounded-2xl border border-ink/25 px-5 py-4 ${hasAny ? "" : "opacity-60"}`}
+      >
+        <span>
+          <span className="block font-semibold">Use letterhead</span>
+          <span className="block text-[0.9rem] text-ink-soft">
+            {hasAny ? "Printed and PDF reports carry the default letterhead." : "Add a letterhead first."}
+          </span>
+        </span>
+        <Switch.Root
+          checked={enabled && hasAny}
+          disabled={!hasAny}
+          onCheckedChange={toggle}
+          className="flex h-7 w-12 shrink-0 items-center rounded-full bg-ink/30 p-0.5 transition-colors data-[checked]:bg-teal"
+        >
+          <Switch.Thumb className="h-6 w-6 rounded-full bg-[#fff] shadow transition-transform data-[checked]:translate-x-5" />
+        </Switch.Root>
+      </label>
+
+      {hasAny && (
+        <ul className="flex flex-col gap-3">
+          {letterheads.map((letterhead) => (
+            <li
+              key={letterhead.id}
+              className={`flex flex-wrap items-center gap-4 rounded-2xl border p-3 pr-4 ${
+                letterhead.isDefault ? "border-teal bg-teal/[0.05]" : "border-ink/20"
+              }`}
+            >
+              {/* White in both themes: this is how it sits on paper. */}
+              <span className="flex h-16 w-36 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-[#fff] p-1.5">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a stored data URL */}
+                <img
+                  src={(letterhead.headerImage ?? letterhead.footerImage)!}
+                  alt=""
+                  className="max-h-full w-auto max-w-full"
+                />
+              </span>
+              <span className="min-w-0 flex-1 basis-40">
+                <span className="flex items-center gap-2">
+                  <span className="truncate font-semibold">{letterhead.name}</span>
+                  {letterhead.isDefault && (
+                    <span className="shrink-0 rounded px-1.5 py-px text-[0.68rem] font-bold uppercase tracking-[0.06em] bg-teal/[0.12] text-teal-deep">
+                      Default
+                    </span>
+                  )}
+                </span>
+                <span className="block text-[0.88rem] text-ink-soft">
+                  {letterhead.headerImage && letterhead.footerImage
+                    ? "Header and footer"
+                    : letterhead.headerImage
+                      ? "Header only"
+                      : "Footer only"}
+                </span>
+              </span>
+              <span className="flex flex-wrap gap-2">
+                {!letterhead.isDefault && (
+                  <button
+                    type="button"
+                    onClick={() => makeDefault(letterhead)}
+                    disabled={making !== null}
+                    className={buttonClass.secondary}
+                  >
+                    {making === letterhead.id && <Spinner />}
+                    Set as default
+                  </button>
+                )}
+                <button type="button" onClick={() => setEditing(letterhead)} className={buttonClass.secondary}>
+                  <PencilSimple weight="bold" className="h-4 w-4" />
+                  Edit
+                </button>
+                <ConfirmAction
+                  label={`Delete ${letterhead.name}`}
+                  icon={<Trash weight="bold" className="h-4 w-4" />}
+                  triggerClassName={`${buttonClass.quiet} w-11 !px-0`}
+                  title={`Delete ${letterhead.name}?`}
+                  body={
+                    letterhead.isDefault && letterhead.id !== letterheads.at(-1)?.id
+                      ? "It is your default. The next letterhead in the list becomes the default. Reports already printed are not changed."
+                      : "Reports already printed are not changed."
+                  }
+                  confirmLabel="Delete letterhead"
+                  path={`/api/letterheads/${letterhead.id}`}
+                  doneMessage="Letterhead deleted"
+                />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setEditing("new")}
+        disabled={letterheads.length >= LETTERHEADS_LIMIT}
+        className="flex items-center gap-4 rounded-2xl border border-dashed border-ink/40 px-5 py-4 text-left transition-colors hover:border-ink/70 hover:bg-ink/[0.04] disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-teal/[0.12] text-teal-deep">
+          <Plus weight="bold" className="h-5 w-5" />
+        </span>
+        <span>
+          <span className="block font-semibold">Add a letterhead</span>
+          <span className="block text-[0.9rem] text-ink-soft">
+            {letterheads.length >= LETTERHEADS_LIMIT
+              ? `You can keep up to ${LETTERHEADS_LIMIT}. Delete one to add another.`
+              : "One for each hospital or centre you report for."}
+          </span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+/** Adds or changes one letterhead: its name, header and footer, with a preview of the page. */
+function LetterheadEditor({
+  letterhead,
+  first,
+  onDone,
+}: {
+  letterhead: Letterhead | null;
+  /** The doctor has none yet, so this one becomes the default. */
+  first: boolean;
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const [name, setName] = useState(letterhead?.name ?? (first ? "My letterhead" : ""));
+  const [header, setHeader] = useState(letterhead?.headerImage ?? null);
+  const [footer, setFooter] = useState(letterhead?.footerImage ?? null);
+  const [makeDefault, setMakeDefault] = useState(first);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const hasImage = Boolean(header || footer);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const body = { name, header, footer, makeDefault: makeDefault && !letterhead?.isDefault };
+    const result = letterhead
+      ? await send("PATCH", `/api/letterheads/${letterhead.id}`, body)
+      : await send("POST", "/api/letterheads", body);
+    setBusy(false);
+    if (result.error) {
+      setError(result.error);
+      toast.error(result.error);
+      return;
+    }
+    toast.success(letterhead ? "Letterhead saved" : "Letterhead added");
+    router.refresh();
+    onDone();
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]" noValidate>
       <div className="flex flex-col gap-5">
+        <Field
+          id="letterhead-name"
+          label="Name"
+          value={name}
+          onChange={(value) => (setName(value), setError(""))}
+          autoComplete="off"
+          autoFocus={!letterhead}
+          hint="For you to tell them apart, such as the hospital it is for. Not printed."
+        />
         <ImagePicker
           id="letterhead-header"
           label="Header image"
           hint="PNG or JPG, as wide as the page. Printed at the top of every sheet."
           value={header}
-          onChange={(value) => (setHeader(value), touch())}
+          onChange={(value) => (setHeader(value), setError(""))}
           onError={setError}
           maxWidth={1600}
           maxHeight={500}
@@ -312,46 +505,45 @@ export function LetterheadForm({ identity }: { identity: ReportIdentity }) {
           label="Footer image"
           hint="PNG or JPG, as wide as the page. Printed at the bottom of every sheet."
           value={footer}
-          onChange={(value) => (setFooter(value), touch())}
+          onChange={(value) => (setFooter(value), setError(""))}
           onError={setError}
           maxWidth={1600}
           maxHeight={400}
           limit={LETTERHEAD_IMAGE_LIMIT}
           previewClass="max-h-20 w-auto max-w-full"
         />
-        <label
-          className={`flex items-center justify-between gap-4 rounded-2xl border border-ink/25 px-5 py-4 ${
-            hasImage ? "" : "opacity-60"
-          }`}
-        >
-          <span>
-            <span className="block font-semibold">Use letterhead</span>
-            <span className="block text-[0.9rem] text-ink-soft">
-              {hasImage
-                ? "Printed and PDF reports carry the header and footer."
-                : "Add a header or footer image first."}
+        {!first && !letterhead?.isDefault && (
+          <label className="flex items-center justify-between gap-4 rounded-2xl border border-ink/25 px-5 py-4">
+            <span>
+              <span className="block font-semibold">Make this the default</span>
+              <span className="block text-[0.9rem] text-ink-soft">Printed and PDF reports use the default letterhead.</span>
             </span>
-          </span>
-          <Switch.Root
-            checked={enabled && hasImage}
-            disabled={!hasImage}
-            onCheckedChange={(next) => (setEnabled(next), touch())}
-            className="flex h-7 w-12 shrink-0 items-center rounded-full bg-ink/30 p-0.5 transition-colors data-[checked]:bg-teal"
-          >
-            <Switch.Thumb className="h-6 w-6 rounded-full bg-[#fff] shadow transition-transform data-[checked]:translate-x-5" />
-          </Switch.Root>
-        </label>
+            <Switch.Root
+              checked={makeDefault}
+              onCheckedChange={setMakeDefault}
+              className="flex h-7 w-12 shrink-0 items-center rounded-full bg-ink/30 p-0.5 transition-colors data-[checked]:bg-teal"
+            >
+              <Switch.Thumb className="h-6 w-6 rounded-full bg-[#fff] shadow transition-transform data-[checked]:translate-x-5" />
+            </Switch.Root>
+          </label>
+        )}
         <FormError message={error} />
-        <SaveRow busy={busy} saved={saved} disabled={unchanged} />
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={busy || !name.trim() || !hasImage} className={buttonClass.primary}>
+            {busy && <Spinner />}
+            {busy ? "Saving" : letterhead ? "Save" : "Add letterhead"}
+          </button>
+          <button type="button" onClick={onDone} disabled={busy} className={buttonClass.secondary}>
+            Cancel
+          </button>
+        </div>
       </div>
 
       {/* A sheet of paper, white in both themes. */}
       <figure className="flex flex-col gap-2">
         <div
           aria-label="Preview of a printed page"
-          className={`flex aspect-[210/297] w-full max-w-[22rem] flex-col overflow-hidden rounded-lg border border-ink/25 bg-[#fff] shadow-[0_8px_24px_-12px_rgb(15_38_36/0.35)] ${
-            enabled && hasImage ? "" : "[&_img]:opacity-30"
-          }`}
+          className="flex aspect-[210/297] w-full max-w-[22rem] flex-col overflow-hidden rounded-lg border border-ink/25 bg-[#fff] shadow-[0_8px_24px_-12px_rgb(15_38_36/0.35)]"
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- a local data URL */}
           {header && <img src={header} alt="" className="w-full" />}
@@ -367,9 +559,7 @@ export function LetterheadForm({ identity }: { identity: ReportIdentity }) {
           {/* eslint-disable-next-line @next/next/no-img-element -- a local data URL */}
           {footer && <img src={footer} alt="" className="w-full" />}
         </div>
-        <figcaption className="text-[0.88rem] text-ink-soft">
-          {enabled && hasImage ? "How a printed page is laid out." : "Letterhead is off."}
-        </figcaption>
+        <figcaption className="text-[0.88rem] text-ink-soft">How a printed page is laid out.</figcaption>
       </figure>
     </form>
   );

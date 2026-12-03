@@ -1,10 +1,12 @@
 import { db } from "@/lib/db";
+import { defaultLetterhead } from "@/lib/letterheads";
 
 /** What a doctor puts on their reports besides the findings. */
 export type ReportIdentity = {
   /** Sign-off lines under the report: name, qualification, registration number. */
   signatureText: string;
   signatureImage: string | null;
+  /** The default letterhead's images (Settings → Letterhead), used for printing. */
   headerImage: string | null;
   footerImage: string | null;
   /** Whether printed and PDF reports carry the letterhead. */
@@ -35,17 +37,19 @@ export function parseImage(value: unknown, limit: number): string | null | { err
 }
 
 export async function getIdentity(userId: string): Promise<ReportIdentity> {
-  const [row] = await db()`
-    select signature_text, signature_image, header_image, footer_image, letterhead_enabled
-    from report_identity where user_id = ${userId}
-  `;
-  if (!row) return NO_IDENTITY;
+  const [[row], letterhead] = await Promise.all([
+    db()`
+      select signature_text, signature_image, letterhead_enabled
+      from report_identity where user_id = ${userId}
+    `,
+    defaultLetterhead(userId),
+  ]);
   return {
-    signatureText: row.signature_text,
-    signatureImage: row.signature_image,
-    headerImage: row.header_image,
-    footerImage: row.footer_image,
-    letterheadEnabled: row.letterhead_enabled,
+    signatureText: row?.signature_text ?? "",
+    signatureImage: row?.signature_image ?? null,
+    headerImage: letterhead?.headerImage ?? null,
+    footerImage: letterhead?.footerImage ?? null,
+    letterheadEnabled: row?.letterhead_enabled ?? false,
   };
 }
 
@@ -63,42 +67,48 @@ export type IdentityImages = Pick<ReportIdentity, "signatureImage" | "headerImag
  * from /api/account/identity-images and keeps them until they change.
  */
 export async function getIdentitySummary(userId: string): Promise<IdentitySummary> {
+  // The version follows both the signature and the default letterhead, so a
+  // change to either (or choosing another default) fetches the images again.
   const [row] = await db()`
-    select signature_text, letterhead_enabled, updated_at,
-           (signature_image is not null or header_image is not null or footer_image is not null) as has_images
-    from report_identity where user_id = ${userId}
+    select r.signature_text, r.letterhead_enabled,
+           greatest(r.updated_at, l.updated_at) as changed_at,
+           (r.signature_image is not null or l.header_image is not null or l.footer_image is not null) as has_images
+    from (select ${userId}::uuid as user_id) me
+    left join report_identity r on r.user_id = me.user_id
+    left join letterheads l on l.user_id = me.user_id and l.is_default
   `;
-  if (!row) return { ...NO_IDENTITY, imagesVersion: null };
+  if (!row?.has_images && row?.signature_text == null) return { ...NO_IDENTITY, imagesVersion: null };
   return {
     ...NO_IDENTITY,
-    signatureText: row.signature_text,
-    letterheadEnabled: row.letterhead_enabled,
-    imagesVersion: row.has_images ? `${userId.slice(0, 8)}-${(row.updated_at as Date).getTime()}` : null,
+    signatureText: row.signature_text ?? "",
+    letterheadEnabled: row.letterhead_enabled ?? false,
+    imagesVersion: row.has_images ? `${userId.slice(0, 8)}-${(row.changed_at as Date).getTime()}` : null,
   };
 }
 
 export async function getIdentityImages(userId: string): Promise<IdentityImages> {
-  const [row] = await db()`
-    select signature_image, header_image, footer_image from report_identity where user_id = ${userId}
-  `;
+  const [[row], letterhead] = await Promise.all([
+    db()`select signature_image from report_identity where user_id = ${userId}`,
+    defaultLetterhead(userId),
+  ]);
   return {
     signatureImage: row?.signature_image ?? null,
-    headerImage: row?.header_image ?? null,
-    footerImage: row?.footer_image ?? null,
+    headerImage: letterhead?.headerImage ?? null,
+    footerImage: letterhead?.footerImage ?? null,
   };
 }
 
-export async function saveIdentity(userId: string, next: ReportIdentity) {
+/** Saves the sign-off and the letterhead on/off switch. The letterheads themselves live in lib/letterheads. */
+export async function saveIdentity(
+  userId: string,
+  next: Pick<ReportIdentity, "signatureText" | "signatureImage" | "letterheadEnabled">,
+) {
   await db()`
-    insert into report_identity
-      (user_id, signature_text, signature_image, header_image, footer_image, letterhead_enabled)
-    values (${userId}, ${next.signatureText}, ${next.signatureImage}, ${next.headerImage},
-            ${next.footerImage}, ${next.letterheadEnabled})
+    insert into report_identity (user_id, signature_text, signature_image, letterhead_enabled)
+    values (${userId}, ${next.signatureText}, ${next.signatureImage}, ${next.letterheadEnabled})
     on conflict (user_id) do update set
       signature_text = excluded.signature_text,
       signature_image = excluded.signature_image,
-      header_image = excluded.header_image,
-      footer_image = excluded.footer_image,
       letterhead_enabled = excluded.letterhead_enabled,
       updated_at = now()
   `;
