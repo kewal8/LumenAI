@@ -3,6 +3,8 @@ import { apiUser, fail, handle } from "@/lib/auth/respond";
 import { passwordProblem } from "@/lib/auth/rules";
 import { currentSessionHash } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { passwordChangedEmail } from "@/lib/emails/messages";
+import { sendLater } from "@/lib/emails/send";
 
 export const POST = handle(async (request) => {
   const user = await apiUser();
@@ -27,5 +29,6 @@ export const POST = handle(async (request) => {
     sql`update users set password_hash = ${passwordHash} where id = ${user.id}`,
     sql`delete from sessions where user_id = ${user.id} and token_hash <> ${keep ?? ""}`,
   ]);
+  sendLater(user.email, passwordChangedEmail({ name: user.name, origin: new URL(request.url).origin, how: "settings" }));
   return Response.json({ ok: true });
 });

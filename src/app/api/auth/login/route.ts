@@ -3,6 +3,8 @@ import { clientIp, fail, handle } from "@/lib/auth/respond";
 import { MAX_DEVICES, homePath, normaliseEmail } from "@/lib/auth/rules";
 import { createSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { otherDevicesSignedOutEmail, signInPausedEmail } from "@/lib/emails/messages";
+import { sendLater } from "@/lib/emails/send";
 
 const MAX_FAILURES = 5;
 const WRONG = "Wrong email or password.";
@@ -26,7 +28,7 @@ export const POST = handle(async (request) => {
     `,
     // With it, how many devices the account is signed in on now.
     sql`
-      select id, password_hash, disabled_at, is_platform_admin,
+      select id, email, name, password_hash, disabled_at, is_platform_admin,
              (select count(*)::int from sessions s where s.user_id = users.id and s.expires_at > now()) as devices
       from users where lower(email) = ${email}
     `,
@@ -42,8 +44,13 @@ export const POST = handle(async (request) => {
   const logged = sql`
     insert into login_attempts (email, ip, succeeded) values (${email}, ${ip}, ${ok})
   `;
+  const origin = new URL(request.url).origin;
   if (!ok) {
     await logged;
+    // The wrong password that starts the pause tells the owner, once per pause.
+    if (user && !user.disabled_at && failures === MAX_FAILURES - 1) {
+      sendLater(user.email, signInPausedEmail({ name: user.name, origin, minutes: 15 }));
+    }
     return fail(401, WRONG);
   }
   if (user.disabled_at) {
@@ -61,7 +68,10 @@ export const POST = handle(async (request) => {
       { status: 409 },
     );
   }
-  if (signOutOthers) await sql`delete from sessions where user_id = ${user.id}`;
+  if (signOutOthers && user.devices > 0) {
+    await sql`delete from sessions where user_id = ${user.id}`;
+    sendLater(user.email, otherDevicesSignedOutEmail({ name: user.name, origin }));
+  }
 
   // The attempt, the last sign-in time and the new session are written together.
   await Promise.all([

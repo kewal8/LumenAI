@@ -1,4 +1,6 @@
 import { apiUser, fail, handle } from "@/lib/auth/respond";
+import { planRequestAlertEmail, planRequestedEmail } from "@/lib/emails/messages";
+import { sendLater, staffInbox } from "@/lib/emails/send";
 import { findPlan } from "@/lib/plans";
 import { requestPlan } from "@/lib/subscription";
 import { canManageTeam } from "@/lib/team";
@@ -19,5 +21,14 @@ export const POST = handle(async (request) => {
   if (!plan || !cycle) return fail(400, "Choose a plan and how you want to pay.");
 
   await requestPlan(user.org.id, user.id, plan, cycle);
+  sendLater(user.email, planRequestedEmail({ name: user.name, planName: plan.name, cycle }));
+  const staff = staffInbox();
+  if (staff) {
+    sendLater(
+      staff,
+      planRequestAlertEmail({ orgName: user.org.name, name: user.name, email: user.email, planName: plan.name, cycle }),
+      user.email,
+    );
+  }
   return Response.json({ ok: true });
 });

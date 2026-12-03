@@ -3,6 +3,8 @@ import { fail, handle } from "@/lib/auth/respond";
 import { homePath, passwordProblem } from "@/lib/auth/rules";
 import { createSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { inviteAcceptedEmail } from "@/lib/emails/messages";
+import { sendLater } from "@/lib/emails/send";
 
 export const POST = handle(async (request) => {
   const body = await request.json();
@@ -17,9 +19,12 @@ export const POST = handle(async (request) => {
 
   const sql = db();
   const [invite] = await sql`
-    select id, email, org_id, org_name, role, is_platform_admin
-    from invites
-    where token_hash = ${hashToken(token)} and accepted_at is null and expires_at > now()
+    select i.id, i.email, i.org_id, i.org_name, i.role, i.is_platform_admin,
+           inviter.email as inviter_email, inviter.name as inviter_name, o.name as team_name
+    from invites i
+    left join users inviter on inviter.id = i.invited_by
+    left join organizations o on o.id = i.org_id
+    where i.token_hash = ${hashToken(token)} and i.accepted_at is null and i.expires_at > now()
   `;
   if (!invite) return fail(400, "This invite link has expired or was already used.");
 
@@ -53,5 +58,18 @@ export const POST = handle(async (request) => {
   ]);
 
   await createSession(userId, request.headers.get("user-agent"));
+  if (invite.inviter_email) {
+    sendLater(
+      invite.inviter_email,
+      inviteAcceptedEmail({
+        inviterName: invite.inviter_name,
+        name,
+        email: invite.email,
+        orgName: invite.team_name ?? invite.org_name,
+        origin: new URL(request.url).origin,
+      }),
+      invite.email,
+    );
+  }
   return Response.json({ ok: true, home: homePath(invite.is_platform_admin) });
 });

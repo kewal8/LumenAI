@@ -2,8 +2,8 @@ import { clientIp, fail, handle } from "@/lib/auth/respond";
 import { normaliseEmail } from "@/lib/auth/rules";
 import { db } from "@/lib/db";
 import { ORGANISATION_TYPES } from "@/lib/demo";
-import { sendEmail } from "@/lib/email";
-import { demoRequestAlertEmail } from "@/lib/emails/messages";
+import { demoConfirmationEmail, demoRequestAlertEmail } from "@/lib/emails/messages";
+import { sendLater, staffInbox } from "@/lib/emails/send";
 
 function text(value: unknown, max: number) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -55,13 +55,14 @@ export const POST = handle(async (request) => {
        ${location}, ${message}, ${ip}, ${request.headers.get("user-agent")})
   `;
 
-  const notify = process.env.DEMO_NOTIFY_EMAIL;
-  if (notify) {
-    await sendEmail({
-      to: notify,
-      replyTo: email,
-      ...demoRequestAlertEmail({ name, email, phone, designation, organisation, organisationType, location, message }),
-    });
+  sendLater(email, demoConfirmationEmail({ name }));
+  const staff = staffInbox();
+  if (staff) {
+    sendLater(
+      staff,
+      demoRequestAlertEmail({ name, email, phone, designation, organisation, organisationType, location, message }),
+      email,
+    );
   }
 
   return Response.json({ ok: true });

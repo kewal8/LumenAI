@@ -1,6 +1,8 @@
 import { fail, handle } from "@/lib/auth/respond";
 import { createSession } from "@/lib/auth/session";
 import { asUuid, db } from "@/lib/db";
+import { welcomeEmail } from "@/lib/emails/messages";
+import { sendLater } from "@/lib/emails/send";
 import { codeHash } from "@/lib/auth/signup";
 import { findReferrer, recordReferral, referralProblem } from "@/lib/referrals";
 
@@ -68,5 +70,6 @@ export const POST = handle(async (request) => {
   }
 
   await createSession(userId, request.headers.get("user-agent"));
+  sendLater(signup.email, welcomeEmail({ firstName: signup.first_name, origin: new URL(request.url).origin }));
   return Response.json({ ok: true, home: "/welcome" });
 });

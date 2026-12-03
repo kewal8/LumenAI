@@ -1,5 +1,7 @@
 import { apiUser, fail, handle } from "@/lib/auth/respond";
 import { db } from "@/lib/db";
+import { feedbackAlertEmail } from "@/lib/emails/messages";
+import { sendLater, staffInbox } from "@/lib/emails/send";
 import { FEEDBACK_MAX, FEEDBACK_PER_DAY } from "@/lib/feedback";
 
 // Feedback from a signed-in person, sent from inside the app. Who sent it is
@@ -32,5 +34,13 @@ export const POST = handle(async (request) => {
     values (${user.id}, ${user.org?.id ?? null}, ${user.name}, ${user.email}, ${user.org?.name ?? null},
             ${message}, ${page})
   `;
+  const staff = staffInbox();
+  if (staff) {
+    sendLater(
+      staff,
+      feedbackAlertEmail({ name: user.name, email: user.email, orgName: user.org?.name ?? null, page, message }),
+      user.email,
+    );
+  }
   return Response.json({ ok: true });
 });
