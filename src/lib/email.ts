@@ -1,4 +1,4 @@
-type Email = { to: string; subject: string; text: string };
+type Email = { to: string; subject: string; text: string; html?: string; replyTo?: string };
 
 const ATTEMPTS = 3;
 
@@ -11,7 +11,7 @@ const ATTEMPTS = 3;
  * Network errors, 5xx and 429 are retried (respecting retry-after). Every attempt
  * carries the same Idempotency-Key, so a retry after a lost response cannot send twice.
  */
-export async function sendEmail({ to, subject, text }: Email) {
+export async function sendEmail({ to, subject, text, html, replyTo }: Email) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
 
@@ -32,7 +32,7 @@ export async function sendEmail({ to, subject, text }: Email) {
           "Content-Type": "application/json",
           "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({ from, to, subject, text }),
+        body: JSON.stringify({ from, to, subject, text, html, reply_to: replyTo }),
         signal: AbortSignal.timeout(10_000),
       });
       if (response.ok) return true;

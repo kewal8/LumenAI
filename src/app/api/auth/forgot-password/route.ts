@@ -3,6 +3,7 @@ import { fail, handle } from "@/lib/auth/respond";
 import { normaliseEmail } from "@/lib/auth/rules";
 import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { passwordResetEmail } from "@/lib/emails/messages";
 
 export const POST = handle(async (request) => {
   const email = normaliseEmail((await request.json()).email);
@@ -27,11 +28,7 @@ export const POST = handle(async (request) => {
         values (${user.id}, ${hashToken(token)}, now() + interval '1 hour')
       `;
       const link = `${new URL(request.url).origin}/reset-password?token=${token}`;
-      await sendEmail({
-        to: email,
-        subject: "Reset your Radmatic password",
-        text: `Hello ${user.name},\n\nUse this link to choose a new password. It works once and expires in one hour.\n\n${link}\n\nIf you did not ask for this, ignore this email.`,
-      });
+      await sendEmail({ to: email, ...passwordResetEmail({ name: user.name, link }) });
     }
   }
 

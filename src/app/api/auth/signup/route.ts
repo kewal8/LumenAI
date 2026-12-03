@@ -5,6 +5,7 @@ import { normaliseEmail, normalisePhone, passwordProblem } from "@/lib/auth/rule
 import { codeHash } from "@/lib/auth/signup";
 import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { signupCodeEmail } from "@/lib/emails/messages";
 import { findReferrer, normaliseCode, referralProblem } from "@/lib/referrals";
 
 const CODE_MINUTES = 10;
@@ -65,11 +66,7 @@ export const POST = handle(async (request) => {
     `,
   ]);
 
-  await sendEmail({
-    to: email,
-    subject: `${code} is your Radmatic code`,
-    text: `Hello ${firstName},\n\nYour Radmatic sign-up code is ${code}\n\nIt works for ${CODE_MINUTES} minutes. If you did not ask for it, ignore this email.\n\nRadmatic`,
-  });
+  await sendEmail({ to: email, ...signupCodeEmail({ firstName, code, minutes: CODE_MINUTES }) });
 
   // On a developer's machine with no email service, the code is handed back so
   // sign-up can be tried. Never in production.

@@ -22,7 +22,8 @@ const PUBLIC_PAGES = new Set([
 // The scheduled clean-up has no session; it checks its own secret.
 const PUBLIC_API = ["/api/auth/", "/api/demo-requests", "/api/cron/"];
 // Editor preview links: the page checks the link's secret itself.
-const PUBLIC_PREFIXES = ["/preview/", "/icons/"];
+// /email/ holds the images inside emails, which inbox apps load without signing in.
+const PUBLIC_PREFIXES = ["/preview/", "/icons/", "/email/"];
 
 /**
  * First gate: no session cookie, no entry. The cookie is checked against the

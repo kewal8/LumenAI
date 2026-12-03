@@ -3,6 +3,7 @@ import { apiUser, fail, handle } from "@/lib/auth/respond";
 import { normaliseEmail } from "@/lib/auth/rules";
 import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
+import { ownerInviteEmail } from "@/lib/emails/messages";
 
 // Creates a new account invitation: a personal account for one radiologist,
 // or an organisation whose owner then invites their own team.
@@ -38,12 +39,7 @@ export const POST = handle(async (request) => {
   // The invitation is saved by now, so a failed email must not hide its link.
   const emailed = await sendEmail({
     to: email,
-    subject: organisation ? `Your invitation to open ${organisation} on Radmatic` : "Your invitation to Radmatic",
-    text: `${
-      organisation
-        ? `You have been invited to open an account for ${organisation} on Radmatic, as its owner.`
-        : "You have been invited to open an account on Radmatic."
-    }\n\nSet up your account with this link. It works once and expires in 7 days.\n\n${link}\n\nIf you were not expecting this, ignore this email.`,
+    ...ownerInviteEmail({ organisation, link }),
   }).catch((error) => (console.error(`Invitation email to ${email} failed:`, error), false));
 
   // The link is returned once so it can be passed on by hand; only its hash is kept.

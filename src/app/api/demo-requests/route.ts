@@ -3,6 +3,7 @@ import { normaliseEmail } from "@/lib/auth/rules";
 import { db } from "@/lib/db";
 import { ORGANISATION_TYPES } from "@/lib/demo";
 import { sendEmail } from "@/lib/email";
+import { demoRequestAlertEmail } from "@/lib/emails/messages";
 
 function text(value: unknown, max: number) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -58,18 +59,8 @@ export const POST = handle(async (request) => {
   if (notify) {
     await sendEmail({
       to: notify,
-      subject: `Demo request: ${name}${organisation ? `, ${organisation}` : ""}`,
-      text: [
-        `Name: ${name}`,
-        `Email: ${email}`,
-        `Phone: ${phone}`,
-        `Designation: ${designation ?? "-"}`,
-        `Organisation: ${organisation ?? "-"}`,
-        `Type: ${organisationType ?? "-"}`,
-        `Location: ${location ?? "-"}`,
-        "",
-        message ?? "(no message)",
-      ].join("\n"),
+      replyTo: email,
+      ...demoRequestAlertEmail({ name, email, phone, designation, organisation, organisationType, location, message }),
     });
   }
 
