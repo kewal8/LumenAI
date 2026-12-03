@@ -12,7 +12,8 @@
     "lint": "eslint",
     "db:migrate": "node --env-file=.env.local scripts/migrate.mjs",
     "invite": "node --env-file=.env.local scripts/invite.mjs",
-    "demo:list": "node --env-file=.env.local scripts/demo-requests.mjs"
+    "demo:list": "node --env-file=.env.local scripts/demo-requests.mjs",
+    "keys:check": "node --env-file=.env.local scripts/check-keys.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",
