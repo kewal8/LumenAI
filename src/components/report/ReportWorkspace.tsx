@@ -65,6 +65,7 @@ import type { IdentitySummary, ReportIdentity } from "@/lib/reportIdentity";
 import { useIdentityImages } from "@/lib/useIdentityImages";
 import { expandMacros, removeLastMacro, tidyShortForms, type Macro, type MacroMode } from "@/lib/macros";
 import { MacroHighlights } from "./MacroHighlights";
+import { useLabCompare } from "./LabCompare";
 import { comboFromEvent, type ShortcutAction, type Shortcuts } from "@/lib/shortcuts";
 import { keyText, useIsMac } from "@/lib/keys";
 import { STEP, STEP_DONE, STEP_ICON, ValidateButton, type ValidateContext } from "./ValidateButton";
@@ -138,6 +139,7 @@ export function ReportWorkspace({
   floatingBox: initialFloatingBox,
   a4Canvas = true,
   macroMode: initialMacroMode = "expand",
+  lab = false,
   macros: initialMacros,
   credits: initialCredits,
   design = "classic",
@@ -156,6 +158,8 @@ export function ReportWorkspace({
   a4Canvas?: boolean;
   /** How a spoken macro shows in the dictation box; set in Settings → Macros. */
   macroMode?: MacroMode;
+  /** Model Lab: each dictation is written by several models, and the doctor picks one. */
+  lab?: boolean;
   /** The doctor's short forms, expanded in everything they dictate or type. */
   macros: Macro[];
   /** AI updates left today for the account. */
@@ -336,6 +340,8 @@ export function ReportWorkspace({
   };
   // The spoken command just carried out, shown for a moment so the doctor knows it was heard.
   const [heard, setHeard] = useState("");
+  // Model Lab comparisons, for accounts with the Lab on.
+  const labCompare = useLabCompare();
   // How spoken macros show; can be switched from the assistant's options mid-report.
   const [macroMode, setMacroMode] = useState<MacroMode>(initialMacroMode);
   // Read by the speech callback, which outlives a render.
@@ -864,23 +870,30 @@ export function ReportWorkspace({
   }
 
   async function generate(text: string, signal: AbortSignal): Promise<Report> {
-    const response = await fetch("/api/generate", {
-      method: "POST",
-      signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        // The page itself is not needed to write the report.
-        template: { ...template, doc: undefined },
-        report: reportRef.current,
-        dictation: text,
-        // So a correction of something said earlier can rewrite that message too.
-        earlier: logRef.current.map((entry) => ({ id: entry.id, said: entry.dictation })),
-        // So organs of the other sex are left out of the report.
-        sex: patient?.sex ?? null,
-      }),
-    });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error);
+    const payload = {
+      // The page itself is not needed to write the report.
+      template: { ...template, doc: undefined },
+      report: reportRef.current,
+      dictation: text,
+      // So a correction of something said earlier can rewrite that message too.
+      earlier: logRef.current.map((entry) => ({ id: entry.id, said: entry.dictation })),
+      // So organs of the other sex are left out of the report.
+      sex: patient?.sex ?? null,
+    };
+    let body;
+    if (lab) {
+      // Model Lab: several models write it, and the doctor's pick goes into the report.
+      body = await labCompare.compare(payload, reportRef.current, signal);
+    } else {
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      body = await response.json();
+      if (!response.ok) throw new Error(body.error);
+    }
 
     const ops: PatchOp[] = body.ops;
     // The report before and after, so the radiologist can review each change.
@@ -1260,6 +1273,7 @@ export function ReportWorkspace({
 
   const dialogs = (
     <>
+      {labCompare.dialog}
       {future && <TemplateChooser open={choosing} onOpenChange={setChoosing} onPick={(id) => void pickTemplate(id)} />}
       {finalWanted && <FinalizeDialog
         open={showFinal}

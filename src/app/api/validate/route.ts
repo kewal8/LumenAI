@@ -147,7 +147,8 @@ export async function POST(request: Request) {
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "low", format: betaZodOutputFormat(IssuesSchema) },
-      system: SYSTEM,
+      // The instructions are the same for every check, so they are read from the cache.
+      system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
       messages: [
         {
           role: "user",

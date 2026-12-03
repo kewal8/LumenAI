@@ -21,21 +21,22 @@ async function record(run: () => Promise<unknown>) {
 
 export function recordClaudeUsage(
   user: CurrentUser,
-  purpose: "report" | "template" | "style",
+  purpose: "report" | "template" | "style" | "lab",
   model: string,
   usage: ClaudeUsage,
   /** How long the model took, in milliseconds. */
   durationMs?: number,
 ) {
-  const input =
-    (usage.input_tokens ?? 0) +
-    (usage.cache_read_input_tokens ?? 0) +
-    (usage.cache_creation_input_tokens ?? 0);
+  const cacheRead = usage.cache_read_input_tokens ?? 0;
+  const cacheWrite = usage.cache_creation_input_tokens ?? 0;
+  // input_tokens is the total; the cached parts are also kept apart, since they are priced differently.
+  const input = (usage.input_tokens ?? 0) + cacheRead + cacheWrite;
   return record(async () => {
     await db()`
-      insert into usage_events (user_id, org_id, provider, purpose, model, input_tokens, output_tokens, duration_ms)
+      insert into usage_events (user_id, org_id, provider, purpose, model, input_tokens, output_tokens,
+                                cache_read_tokens, cache_write_tokens, duration_ms)
       values (${user.id}, ${user.org?.id ?? null}, 'claude', ${purpose}, ${model}, ${input}, ${usage.output_tokens ?? 0},
-              ${durationMs === undefined ? null : Math.round(durationMs)})
+              ${cacheRead}, ${cacheWrite}, ${durationMs === undefined ? null : Math.round(durationMs)})
     `;
     // Past the day's plan allowance, a report update comes out of the referral bonus.
     // The count was read before this update, when the request was let through.
@@ -55,19 +56,27 @@ export function recordDictation(user: CurrentUser, seconds: number) {
   );
 }
 
-// US dollars per million tokens (input, output), from Anthropic's published
-// prices. Update when prices or models change; unknown models are left uncosted.
-const CLAUDE_PRICES: Record<string, [number, number]> = {
-  "claude-opus-5-5": [4, 20],
-  "claude-opus-5": [5, 25],
-  "claude-opus-4-8": [5, 25],
-  "claude-sonnet-5-5": [2, 10],
-  "claude-haiku-5-5": [0.1, 0.5],
+// US dollars per million tokens (input, output, cache read), from Anthropic's
+// published prices. Update when prices or models change; unknown models are left uncosted.
+const CLAUDE_PRICES: Record<string, [number, number, number]> = {
+  "claude-opus-5-5": [4, 20, 0.2],
+  "claude-opus-5": [5, 25, 0.5],
+  "claude-opus-4-8": [5, 25, 0.5],
+  "claude-sonnet-5-5": [2, 10, 0.1],
+  "claude-haiku-5-5": [0.1, 0.5, 0.01],
 };
+/** Writing to the 5-minute cache costs this much more than plain input. */
+const CACHE_WRITE = 1.25;
 
-export function claudeCost(model: string | null, input: number, output: number) {
+/**
+ * Dollars for Claude calls. `input` is all input tokens, cached ones included;
+ * `cacheRead` and `cacheWrite` say how many of them were cache reads and writes.
+ */
+export function claudeCost(model: string | null, input: number, output: number, cacheRead = 0, cacheWrite = 0) {
   const price = model ? CLAUDE_PRICES[model] : undefined;
-  return price ? (input * price[0] + output * price[1]) / 1_000_000 : null;
+  if (!price) return null;
+  const plain = Math.max(0, input - cacheRead - cacheWrite);
+  return (plain * price[0] + cacheWrite * price[0] * CACHE_WRITE + cacheRead * price[2] + output * price[1]) / 1_000_000;
 }
 
 /** Deepgram cost, only when the per-minute rate of your plan is set in DEEPGRAM_USD_PER_MINUTE. */

@@ -48,7 +48,8 @@ export async function getDashboard() {
       sql`select count(*)::int as pending from invites where accepted_at is null and expires_at > now()`,
       sql`
         select model, count(*)::int as calls,
-               sum(input_tokens)::bigint as input, sum(output_tokens)::bigint as output
+               sum(input_tokens)::bigint as input, sum(output_tokens)::bigint as output,
+               sum(cache_read_tokens)::bigint as cache_read, sum(cache_write_tokens)::bigint as cache_write
         from usage_events
         where provider = 'claude' and created_at > now() - interval '30 days'
         group by model order by sum(input_tokens + output_tokens) desc
@@ -98,7 +99,8 @@ export async function getDashboard() {
   const claude = models.map((row) => {
     const input = Number(row.input);
     const output = Number(row.output);
-    return { model: row.model as string, calls: row.calls as number, input, output, cost: claudeCost(row.model, input, output) };
+    const cost = claudeCost(row.model, input, output, Number(row.cache_read), Number(row.cache_write));
+    return { model: row.model as string, calls: row.calls as number, input, output, cost };
   });
   const claudeCostTotal = claude.every((row) => row.cost !== null)
     ? claude.reduce((sum, row) => sum + (row.cost ?? 0), 0)
