@@ -21,7 +21,7 @@ async function record(run: () => Promise<unknown>) {
 
 export function recordClaudeUsage(
   user: CurrentUser,
-  purpose: "report" | "template" | "style" | "lab",
+  purpose: "report" | "template" | "style" | "lab" | "assist",
   model: string,
   usage: ClaudeUsage,
   /** How long the model took, in milliseconds. */

@@ -31,7 +31,8 @@ export type SavedReport = {
   patient: Patient | null;
 };
 
-const MAX_BYTES = 300_000;
+// Room for the clinical history and previous reports kept with it.
+const MAX_BYTES = 600_000;
 
 /** Checks a report sent for saving. Returns the cleaned pair or a message. */
 export function parseReportInput(body: unknown): { template: Template; report: Report } | string {

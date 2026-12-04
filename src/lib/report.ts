@@ -1,3 +1,4 @@
+import type { AssistState, ClinicalContext } from "./assist";
 export type TemplateLine = { id: string; text: string };
 
 export type TemplateSection = {
@@ -60,6 +61,10 @@ export type Report = {
   log?: LogEntry[];
   /** The formatted document from the report editor, so bold, colour and layout survive a reopen. */
   doc?: unknown;
+  /** The patient's history and previous studies, given for AI Assist. */
+  context?: ClinicalContext;
+  /** AI Assist's cards and what the radiologist decided on each. */
+  assist?: AssistState;
 };
 
 /** Describes what one dictation changed, for the report log. */

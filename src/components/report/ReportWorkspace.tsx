@@ -27,6 +27,7 @@ import {
   Sparkle,
   WarningCircle,
   Printer,
+  ClipboardText,
   SealCheck,
   ArrowUp,
   Stop,
@@ -37,7 +38,7 @@ import {
 } from "@phosphor-icons/react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { buttonClass, formatDateTime, tidyHeading } from "@/components/app/ui";
 import { BACKDROP, POPUP } from "@/components/app/TeamClient";
 import { AiReview, changesBetween, pendingStyle, type AiChange } from "./AiReview";
@@ -69,6 +70,9 @@ import { useLabCompare } from "./LabCompare";
 import { comboFromEvent, type ShortcutAction, type Shortcuts } from "@/lib/shortcuts";
 import { keyText, useIsMac } from "@/lib/keys";
 import { STEP, STEP_DONE, STEP_ICON, ValidateButton, type ValidateContext } from "./ValidateButton";
+import { ChecklistCard, CompareCard } from "./assist/AssistCards";
+import { useAssist } from "./assist/useAssist";
+import { basisOf, blocksFinalize, type ChecklistStatus, type CompareStatus } from "@/lib/assist";
 import { correlationLines } from "@/lib/correlation";
 import { FloatingBox, useFloatingWindow } from "./FloatingBox";
 import { useLineVoice } from "./LineVoice";
@@ -101,6 +105,10 @@ const COPY_BLOCKED = "Your browser did not let the report copy. Press Copy again
 
 // Pop-ups that open late in a report, if at all. They are fetched once the
 // screen is up (see the idle preload below), not with it.
+const PatientHistoryDialog = dynamic(
+  () => import("./assist/PatientHistoryDialog").then((module) => module.PatientHistoryDialog),
+  { ssr: false },
+);
 const FinalizeDialog = dynamic(() => import("./FinalizeDialog").then((module) => module.FinalizeDialog), { ssr: false });
 const PatientDialog = dynamic(() => import("./PatientDialog").then((module) => module.PatientDialog), { ssr: false });
 
@@ -145,6 +153,7 @@ export function ReportWorkspace({
   a4Canvas = true,
   macroMode: initialMacroMode = "expand",
   lab = false,
+  assist: assistOn = false,
   macros: initialMacros,
   credits: initialCredits,
   design = "classic",
@@ -165,6 +174,8 @@ export function ReportWorkspace({
   macroMode?: MacroMode;
   /** Model Lab: each dictation is written by several models, and the doctor picks one. */
   lab?: boolean;
+  /** AI Assist: patient history, Clinician Checklist and Prior Compare. Set by staff per account. */
+  assist?: boolean;
   /** The doctor's short forms, expanded in everything they dictate or type. */
   macros: Macro[];
   /** AI updates left today for the account. */
@@ -245,6 +256,50 @@ export function ReportWorkspace({
   const [choosing, setChoosing] = useState(chooseTemplate && !saved);
   // Every dictation written into this report, oldest first. Saved with the report.
   const [log, setLog] = useState<LogEntry[]>(saved?.report.log ?? []);
+  // AI Assist: the patient's history and previous studies, the Clinician
+  // Checklist and Prior Compare, saved with the report.
+  const assistAi = useAssist({
+    initialContext: saved?.report.context,
+    initialAssist: saved?.report.assist,
+    getView: () => {
+      const view = validateContext();
+      return { sections: view.findings, impression: view.impression };
+    },
+    getStudy: () => ({
+      template: template.name,
+      study: patient?.study ?? "",
+      modality: patient?.modality ?? template.modality ?? "",
+    }),
+    onChange: () => setDirty(true),
+  });
+  const assistLatest = useRef(assistAi);
+  useEffect(() => {
+    assistLatest.current = assistAi;
+  });
+  const [historyOpen, setHistoryOpen] = useState(false);
+  // The report as AI Assist last saw it, worked out once per change, to mark a card out of date.
+  const assistBasis = useMemo(
+    () =>
+      basisOf(
+        report.sections.map((section) => ({
+          heading: section.heading,
+          lines: section.lines.map((line) => line.text).filter((text) => text.trim()),
+        })),
+        report.impression,
+      ),
+    [report],
+  );
+  // After a dictation the cards are made again for the report as it now stands, once speaking pauses.
+  const assistTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  function refreshAssist() {
+    clearTimeout(assistTimer.current);
+    if (!assistOn) return;
+    assistTimer.current = setTimeout(() => {
+      const current = assistLatest.current;
+      void current.runChecklist();
+      if (current.contextRef.current.priors.length > 0) void current.runCompare();
+    }, 1200);
+  }
   // What each dictation changed, by log entry, while the radiologist reviews it.
   // Kept only on this screen: a report reopened later has nothing waiting.
   const [reviews, setReviews] = useState<Record<string, AiChange[]>>({});
@@ -469,7 +524,7 @@ export function ReportWorkspace({
     const reopen = !finalize && Boolean(finalizedAt);
     const body = {
       template,
-      report: { ...sent, log: logRef.current },
+      report: { ...sent, log: logRef.current, context: assistAi.contextRef.current, assist: assistAi.assistRef.current },
       finalize,
       reopen,
       patient: details,
@@ -519,6 +574,25 @@ export function ReportWorkspace({
   // or kept as written.
   function finalize(checked = false) {
     if (!reviewedRef.current) return setGate({ run: () => finalize(checked) });
+    // Every previous finding the report does not deal with is reviewed first. A
+    // report changed since its comparison is compared again, then Finalize goes on.
+    if (assistOn && assistAi.contextRef.current.priors.length > 0) {
+      if (assistAi.running.compare) {
+        toast.warning("Prior Compare is still checking. Finalize again in a moment.");
+        return;
+      }
+      const comparison = assistAi.assistRef.current.comparison;
+      if (!comparison || assistAi.isStale(comparison)) {
+        toast.success("Comparing with the previous studies before finalizing…");
+        void assistAi.runCompare().then((done) => {
+          if (!done) return toast.error("Prior Compare could not check. Try Finalize again.");
+          if (done.alerts.some(blocksFinalize)) return holdForPriors(done.alerts.filter(blocksFinalize).length);
+          finalize(checked);
+        });
+        return;
+      }
+      if (assistAi.blocking > 0) return holdForPriors(assistAi.blocking);
+    }
     if (!checked && future && validationRef.current !== 0) {
       finalizing.current = true;
       setCheckRequest((count) => count + 1);
@@ -527,6 +601,28 @@ export function ReportWorkspace({
     finalizing.current = false;
     afterSave.current = null;
     setPatientAsk("finalize");
+  }
+
+  /** A Clinician Checklist decision; with wording, it is written into the report first. */
+  async function decideChecklist(id: string, status: ChecklistStatus, add: string | null) {
+    if (add && !(await send(Promise.resolve(add), { fromAssist: true }))) return;
+    assistAi.decideChecklist(id, status, Boolean(add));
+  }
+
+  /** A Prior Compare decision; with wording, it is written into the report first. */
+  async function decideCompare(id: string, status: CompareStatus, add: string | null, reason: string) {
+    if (add && !(await send(Promise.resolve(add), { fromAssist: true }))) return;
+    assistAi.decideCompare(id, status, Boolean(add), reason);
+    if (status === "dismissed") toast.success("Alert dismissed");
+  }
+
+  /** Finalize waits: previous findings are not addressed yet. The chat opens on them. */
+  function holdForPriors(count: number) {
+    finalizing.current = false;
+    setAssistantBig(true);
+    toast.warning(
+      `${count} previous ${count === 1 ? "finding is" : "findings are"} not addressed in this report. Review ${count === 1 ? "it" : "them"} in Prior Compare.`,
+    );
   }
 
   /** The check's view of the report: final findings, the template's normal wording, the impression. */
@@ -695,6 +791,8 @@ export function ReportWorkspace({
     }
     setSavedId(null);
     setPatient(null);
+    clearTimeout(assistTimer.current);
+    assistAi.reset();
     setFinalizedAt(null);
     setDirty(false);
     startedAt.current = null;
@@ -960,7 +1058,12 @@ export function ReportWorkspace({
 
   // Writes the words into the report. Nothing is copied by itself: the doctor
   // copies with the Copy button when the report is ready.
-  async function send(textPromise: Promise<string>) {
+  /**
+   * Writes words into the report. `fromAssist`: wording the radiologist added
+   * from an AI Assist card, so their own words in the box stay as they are.
+   * True when the report was updated.
+   */
+  async function send(textPromise: Promise<string>, { fromAssist = false } = {}): Promise<boolean> {
     setPaused(false);
     const stopper = new AbortController();
     writingStop.current = stopper;
@@ -977,24 +1080,29 @@ export function ReportWorkspace({
       if (stopper.signal.aborted) throw new Error("Stopped.");
       setWriting(dictated);
       const next = await generate(dictated, stopper.signal);
-      setDraft("");
+      if (!fromAssist) setDraft("");
       return next;
     });
 
     try {
       await nextReport;
       toast.success(future ? "Report updated. Review the changes in the chat." : "Report updated");
+      // The doctor's own dictation can raise new abnormalities: AI Assist looks again.
+      // Wording added from a card does not, so the list being worked through stays put.
+      if (future && !fromAssist) refreshAssist();
+      return true;
     } catch (cause) {
       if (stopper.signal.aborted) {
         // Stopped by the doctor: the report is as it was and the words stay in the box.
         toast.warning("Stopped. The report was not changed.");
-        return;
+        return false;
       }
       const message = cause instanceof Error ? cause.message : "Could not update the report.";
       // A dictation that did not reach the report stays in the log, with a way to retry.
       if (dictated) setFailed({ text: dictated, message });
       else setError(message);
       toast.error(dictated ? "Not added to the report. Try again." : message);
+      return false;
     } finally {
       if (writingStop.current === stopper) writingStop.current = null;
       setWriting(null);
@@ -1367,6 +1475,24 @@ export function ReportWorkspace({
         onCopy={() => copy(report)}
       />}
 
+      {historyOpen && (
+        <PatientHistoryDialog
+          open={historyOpen}
+          context={assistAi.context}
+          onClose={() => setHistoryOpen(false)}
+          onSave={(next) => {
+            const before = assistAi.contextRef.current;
+            assistAi.setContext(next);
+            setHistoryOpen(false);
+            toast.success("Patient history saved");
+            // What changed is checked again: the history guides the checklist, the studies the comparison.
+            // Before anything is dictated there is nothing to check yet; the first dictation runs both.
+            const started = log.length > 0;
+            if (started && next.history?.text !== before.history?.text) void assistAi.runChecklist();
+            if (started && JSON.stringify(next.priors) !== JSON.stringify(before.priors)) void assistAi.runCompare();
+          }}
+        />
+      )}
       {patientWanted && <PatientDialog
         open={patientAsk !== null}
         initial={patientDraft}
@@ -1666,6 +1792,35 @@ export function ReportWorkspace({
 
               <div className="ml-auto flex shrink-0 items-center gap-0.5 max-lg:order-1">
                 <SendFeedback className={ICON_BUTTON} />
+                {/* The patient's history and previous studies, for AI Assist. */}
+                {assistOn && (
+                  <Tip
+                    label={
+                      assistAi.context.history || assistAi.context.priors.length
+                        ? `Patient history: ${[
+                            assistAi.context.history ? "history" : "",
+                            assistAi.context.priors.length
+                              ? `${assistAi.context.priors.length} previous ${assistAi.context.priors.length === 1 ? "study" : "studies"}`
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}`
+                        : "Patient history and previous studies"
+                    }
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setHistoryOpen(true)}
+                      aria-label="Patient history"
+                      className={`${ICON_BUTTON} relative`}
+                    >
+                      <ClipboardText weight="bold" className="h-5 w-5" />
+                      {(assistAi.context.history || assistAi.context.priors.length > 0) && (
+                        <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-teal ring-2 ring-surface" />
+                    )}
+                  </button>
+                </Tip>
+                )}
                 <Tip label="Print or PDF" shortcut={keyText(shortcuts.print, mac, " + ")}>
                   <button type="button" onClick={print} disabled={busy} aria-label="Print or PDF" className={ICON_BUTTON}>
                     <Printer weight="bold" className="h-5 w-5" />
@@ -2034,6 +2189,31 @@ export function ReportWorkspace({
                   </li>
                 );
               })}
+
+              {/* AI Assist: what the clinician will need, and the previous studies. */}
+              {assistOn && (
+                <>
+                  <ChecklistCard
+                    checklist={assistAi.assist.checklist}
+                    running={assistAi.running.checklist}
+                    error={assistAi.errors.checklist}
+                    stale={Boolean(assistAi.assist.checklist) && assistAi.assist.checklist?.basis !== assistBasis}
+                    busy={busy}
+                    onRerun={() => void assistAi.runChecklist()}
+                    onDecide={(id, status, add) => void decideChecklist(id, status, add)}
+                  />
+                  <CompareCard
+                    comparison={assistAi.assist.comparison}
+                    priors={assistAi.context.priors}
+                    running={assistAi.running.compare}
+                    error={assistAi.errors.compare}
+                    stale={Boolean(assistAi.assist.comparison) && assistAi.assist.comparison?.basis !== assistBasis}
+                    busy={busy}
+                    onRerun={() => void assistAi.runCompare()}
+                    onDecide={(id, status, add, reason) => void decideCompare(id, status, add, reason)}
+                  />
+                </>
+              )}
 
               {writing && (
                 <li className="flex flex-col gap-2">

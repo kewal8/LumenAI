@@ -20,7 +20,7 @@ import { SHOW_PRICING } from "@/lib/plans";
  */
 export async function loadWorkspace(user: CurrentUser, first: string | null = null) {
   const [[row], stored, identity, macros, credits] = await Promise.all([
-    db()`select paste_profile, shortcuts, floating_box, macro_mode, a4_canvas, lab_enabled from users where id = ${user.id}`,
+    db()`select paste_profile, shortcuts, floating_box, macro_mode, a4_canvas, lab_enabled, ai_assist from users where id = ${user.id}`,
     first === BLANK_TEMPLATE_ID ? null : loadReportTemplate(user, first),
     getIdentitySummary(user.id),
     listMacros(user.id),
@@ -38,6 +38,8 @@ export async function loadWorkspace(user: CurrentUser, first: string | null = nu
     macroMode: (row?.macro_mode === "keep" ? "keep" : "expand") as MacroMode,
     // Model Lab: this account's dictations are written by several models to compare.
     lab: row?.lab_enabled === true,
+    // AI Assist: on for the accounts staff turned it on for.
+    assist: row?.ai_assist === true,
     template,
     identity,
     macros,
