@@ -125,10 +125,15 @@ function useWide() {
   );
 }
 
-/** The words before the cursor and the words held after it, as one text. */
-function joinTail(head: string, after: string) {
+/**
+ * The words before the cursor and the words held after it, as one text.
+ * `glued`: the cursor sits inside a word and nothing has been said there yet,
+ * so the two halves stay one word.
+ */
+function joinTail(head: string, after: string, glued = false) {
   if (!after) return head;
   if (!head) return after.trimStart();
+  if (glued || /\s$/.test(head)) return head + after;
   return /^[\s.,;:!?)]/.test(after) ? head + after : `${head} ${after.trimStart()}`;
 }
 
@@ -325,9 +330,15 @@ export function ReportWorkspace({
   // here while the microphone is on, so new words go in where the cursor was.
   const tailRef = useRef("");
   const [tail, setTailState] = useState("");
-  function setTail(text: string) {
+  // The cursor was put inside a word: until something is said there, the two
+  // halves are shown as the one word they are.
+  const gluedRef = useRef(false);
+  const [glued, setGluedState] = useState(false);
+  function setTail(text: string, insideWord = false) {
     tailRef.current = text;
     setTailState(text);
+    gluedRef.current = insideWord;
+    setGluedState(insideWord);
   }
   // The microphone was paused to edit the words; starting again carries on at the cursor.
   const [paused, setPaused] = useState(false);
@@ -374,6 +385,11 @@ export function ReportWorkspace({
             ? expandMacros(piece.text, macrosRef.current)
             : tidyShortForms(piece.text, macrosRef.current);
         text = appendSpoken(text, words);
+        // Words said inside a word split it: the rest moves after them.
+        if (gluedRef.current) {
+          gluedRef.current = false;
+          setGluedState(false);
+        }
         // "18 cm stone… sorry, 15 cm": the correction replaces what it corrects,
         // so the box shows what will be written. Unclear ones go to the report
         // writer as said, which works them out from the whole sentence.
@@ -1041,7 +1057,7 @@ export function ReportWorkspace({
         apply(listener.current.flush());
         // The words after the cursor come back after what was just said.
         const head = draftRef.current;
-        const joined = joinTail(head, tailRef.current);
+        const joined = joinTail(head, tailRef.current, gluedRef.current);
         setTail("");
         setDraft(joined);
         // Stopped: the cursor goes after the last spoken word, so a fix can be
@@ -1057,10 +1073,65 @@ export function ReportWorkspace({
       .catch(() => {});
   }
 
-  /** A click in the words while the microphone is on pauses it there, to edit like any text. */
-  function pauseAtClick(event: React.MouseEvent<HTMLTextAreaElement>) {
+  /**
+   * While the microphone is on, the words stay a normal text box: a click or an
+   * arrow key moves where the next words go, and typing or deleting changes the
+   * words, all without stopping. `value` and `at` are the box's text and cursor.
+   * False when the change touched words still being heard, so it is undone.
+   */
+  function speakAt(value: string, at: number) {
+    const head = draftRef.current;
+    const interim = dictation.interim;
+    let text = value;
+    let cursor = at;
+    // The words still being heard are not part of the text yet: take them out.
+    if (interim) {
+      const shown = joinTail([head, interim].filter(Boolean).join(" "), tailRef.current, gluedRef.current);
+      const start = head ? head.length + 1 : 0;
+      const shift = value.length - shown.length;
+      const found = [start, start + shift].find(
+        (spot) => spot >= 0 && value.slice(spot, spot + interim.length) === interim,
+      );
+      if (found === undefined) return false;
+      const from = found > 0 && value[found - 1] === " " ? found - 1 : found;
+      const to = found + interim.length;
+      text = value.slice(0, from) + value.slice(to);
+      cursor = cursor >= to ? cursor - (to - from) : Math.min(cursor, from);
+    }
+    // Where the spoken words ended, in the text as it is now.
+    const shift = text.length - joinTail(head, tailRef.current, gluedRef.current).length;
+    const headEnd = Math.max(0, Math.min(text.length, cursor <= head.length + shift ? head.length + shift : head.length));
+    // Words held back in case a phrase carried on belong where they were said.
+    apply(listener.current.flush());
+    const spoken = draftRef.current;
+    if (spoken !== head && spoken.startsWith(head)) {
+      const rest = text.slice(headEnd);
+      // A space between them and the words that follow, as speaking there gives.
+      const added = spoken.slice(head.length) + (/\S$/.test(spoken) && /^[\p{L}\p{N}]/u.test(rest) ? " " : "");
+      text = text.slice(0, headEnd) + added + rest;
+      if (cursor >= headEnd) cursor += added.length;
+    }
+    const before = text.slice(0, cursor);
+    const after = text.slice(cursor);
+    setDraft(before);
+    setTail(after, /[\p{L}\p{N}]$/u.test(before) && /^[\p{L}\p{N}]/u.test(after));
+    return true;
+  }
+
+  /** A click or arrow key in the words while the microphone is on: the next words go there. */
+  function moveSpeaking(event: React.MouseEvent<HTMLTextAreaElement> | React.KeyboardEvent<HTMLTextAreaElement>) {
     if (!dictation.recording) return;
-    stopMic(event.currentTarget.selectionStart);
+    const box = event.currentTarget;
+    // A stretch of words being selected, to delete or type over, is left alone.
+    if (box.selectionStart !== box.selectionEnd) return;
+    if ("key" in event && !/^(Arrow|Home|End|Page)/.test(event.key)) return;
+    speakAt(box.value, box.selectionStart);
+  }
+
+  /** Typing in the words: while the microphone is on it carries on listening at the cursor. */
+  function typed(event: React.ChangeEvent<HTMLTextAreaElement>) {
+    if (dictation.recording) speakAt(event.target.value, event.target.selectionStart);
+    else setDraft(event.target.value);
   }
   // Silence never switches the microphone off: it stays on, holding what was
   // said, until the doctor speaks again or stops it.
@@ -1181,7 +1252,9 @@ export function ReportWorkspace({
   const panelRef = useRef<HTMLElement>(null);
   // The height the doctor chose by dragging. The box never goes below it.
   const boxBase = useRef(BOX_MIN);
-  const shownWords = joinTail([draft, dictation.interim].filter(Boolean).join(" "), tail);
+  // Before the cursor: what was said, then the words still being heard.
+  const spokenWords = [draft, dictation.interim].filter(Boolean).join(" ");
+  const shownWords = joinTail(spokenWords, tail, glued && !dictation.interim);
 
   function fitBox() {
     const box = boxRef.current;
@@ -1196,11 +1269,18 @@ export function ReportWorkspace({
 
   useLayoutEffect(() => {
     fitBox();
-    // While speaking, keep the newest words in view.
-    const box = boxRef.current;
-    if (box && dictation.recording) box.scrollTop = box.scrollHeight;
-    const message = messageRef.current;
-    if (message && dictation.recording) message.scrollTop = message.scrollHeight;
+    if (!dictation.recording) return;
+    for (const field of [boxRef.current, messageRef.current]) {
+      if (!field) continue;
+      // While speaking at the end, keep the newest words in view.
+      if (!tail) field.scrollTop = field.scrollHeight;
+      // The cursor stays where the words are going in, even as they arrive.
+      const at = spokenWords.length;
+      if (field.ownerDocument.activeElement === field && field.selectionStart === field.selectionEnd && field.selectionStart !== at) {
+        field.setSelectionRange(at, at);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownWords, dictation.recording]);
 
   useEffect(() => {
@@ -2028,7 +2108,7 @@ export function ReportWorkspace({
                   ) : (
                     <>
                       <CursorText weight="bold" className="h-4 w-4 shrink-0 text-teal" />
-                      Click the words to pause and edit.
+                      Click anywhere in the words to carry on speaking there. You can type or delete too.
                     </>
                   )}
                 </p>
@@ -2054,16 +2134,17 @@ export function ReportWorkspace({
                     <textarea
                       ref={messageRef}
                       value={shownWords}
-                      onChange={(event) => setDraft(event.target.value)}
+                      onChange={typed}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" && !event.shiftKey) {
                           event.preventDefault();
                           if (!busy && !dictation.recording && draft.trim()) send(Promise.resolve(draft));
                         }
                       }}
-                      readOnly={dictation.recording || dictation.starting}
-                      // While the microphone is on, a click in the words pauses it there.
-                      onMouseUp={pauseAtClick}
+                      readOnly={dictation.starting}
+                      // While the microphone is on, a click in the words carries on speaking there.
+                      onMouseUp={moveSpeaking}
+                      onKeyUp={moveSpeaking}
                       onSelect={trackCaret}
                       aria-label="What you said"
                       placeholder={
@@ -2675,15 +2756,16 @@ export function ReportWorkspace({
             <textarea
               ref={boxRef}
               value={shownWords}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={typed}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
                   if (!busy && !dictation.recording && draft.trim()) send(Promise.resolve(draft));
                 }
               }}
-              readOnly={dictation.recording || dictation.starting}
-              onMouseUp={pauseAtClick}
+              readOnly={dictation.starting}
+              onMouseUp={moveSpeaking}
+              onKeyUp={moveSpeaking}
                       onSelect={trackCaret}
               style={{ height: BOX_MIN }}
               aria-label="What you said"
