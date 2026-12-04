@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getCurrentUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { LAB_MODELS } from "@/lib/lab";
 import { LOCKED_MESSAGE, editorLocked } from "@/lib/subscription";
 import { pathOf, recordError } from "@/lib/monitor";
 import { REPORT_MODEL, readWriteInput, writeReport } from "@/lib/reportWriter";
@@ -26,8 +28,12 @@ export async function POST(request: Request) {
   // This radiologist's own wording, learned from the reports they finalized.
   const style = await styleText(user.id);
 
+  // Staff can set one account to another model; everyone else uses the default.
+  const [row] = await db()`select report_model from users where id = ${user.id}`;
+  const model = LAB_MODELS.find((known) => known === row?.report_model) ?? REPORT_MODEL;
+
   try {
-    const outcome = await writeReport(input, REPORT_MODEL, style);
+    const outcome = await writeReport(input, model, style);
     await recordClaudeUsage(user, "report", outcome.model, outcome.usage, outcome.durationMs);
 
     if (outcome.problem === "refusal") {
