@@ -29,6 +29,7 @@
     "@tiptap/react": "^3.34.0",
     "@tiptap/starter-kit": "^3.34.0",
     "@vercel/speed-insights": "^2.1.0",
+    "cfb": "^1.2.2",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.0",
     "motion": "^14.14.0",

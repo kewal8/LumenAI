@@ -40,7 +40,7 @@ const FIELD =
   "h-11 w-full rounded-full border border-ink/35 bg-surface px-4 text-[0.95rem] font-semibold text-ink outline-none transition-colors hover:border-ink/55 focus:border-teal";
 
 /**
- * Many templates at once from Word files (.docx) or a ZIP of them. Each
+ * Many templates at once from Word files (.docx or .doc), PDFs or a ZIP of them. Each
  * document becomes a template named after its file; the name and modality are
  * checked here before the templates are created.
  */
@@ -76,7 +76,7 @@ export function TemplateUpload() {
     setReading(false);
     setSkipped((count) => count + result.skipped);
     setRows((current) => [...current, ...added]);
-    if (result.templates.length === 0) toast.warning("No Word documents (.docx) or PDFs were found in what you chose.");
+    if (result.templates.length === 0) toast.warning("No Word documents (.docx, .doc) or PDFs were found in what you chose.");
   }
 
   function close() {
@@ -157,7 +157,7 @@ export function TemplateUpload() {
       ref={input}
       type="file"
       multiple
-      accept=".docx,.doc,.pdf,.zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,application/zip"
+      accept=".docx,.doc,.pdf,.zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/pdf,application/zip"
       className="sr-only"
       onChange={(event) => {
         read(event.target.files);
@@ -235,7 +235,7 @@ export function TemplateUpload() {
                     <>
                       <UploadSimple weight="bold" className="h-7 w-7 text-teal" />
                       <span className="text-[1.05rem] font-semibold">Choose Word files, PDFs or a ZIP</span>
-                      <span className="text-[0.9rem] text-ink-soft">or drop them here · .docx, .pdf or .zip, up to 100 at once</span>
+                      <span className="text-[0.9rem] text-ink-soft">or drop them here · .docx, .doc, .pdf or .zip, up to 100 at once</span>
                     </>
                   )}
                 </button>
@@ -287,7 +287,7 @@ export function TemplateUpload() {
                   </div>
                 </div>
 
-                <ul className="-mx-2 mt-4 min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain px-2">
+                <ul className="-mx-2 mt-4 min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain pl-2 pr-5">
                   {rows.map((row) => {
                     const note = problem(row);
                     return (

@@ -55,6 +55,21 @@ async function readWord(file: string, data: ArrayBuffer): Promise<UploadedTempla
   }
 }
 
+/** An old Word document (.doc, Word 97–2003), read here in the browser. */
+async function readOldWord(file: string, data: ArrayBuffer): Promise<UploadedTemplate> {
+  try {
+    const { docToHtml } = await import("./wordDoc");
+    return fromHtml(file, docToHtml(data));
+  } catch (error) {
+    const locked = error instanceof Error && /password/.test(error.message);
+    return entry(
+      file,
+      null,
+      locked ? "This document is locked with a password." : "This file could not be read. Open it in Word and save it as .docx.",
+    );
+  }
+}
+
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
@@ -120,10 +135,8 @@ async function readPdf(file: string, data: ArrayBuffer): Promise<UploadedTemplat
   }
 }
 
-const OLD_WORD = "Old Word format (.doc). Open it in Word and save it as .docx.";
-
 /**
- * Reads the chosen files: Word documents (.docx) and PDFs, on their own or
+ * Reads the chosen files: Word documents (.docx and old .doc) and PDFs, on their own or
  * inside ZIP files. Each document becomes one template, named after the file.
  */
 export async function readUploads(files: File[]): Promise<{ templates: UploadedTemplate[]; skipped: number }> {
@@ -132,10 +145,9 @@ export async function readUploads(files: File[]): Promise<{ templates: UploadedT
   const add = async (file: string, size: number, data: () => Promise<ArrayBuffer>) => {
     if (templates.length >= UPLOAD_LIMITS.files) return void skipped++;
     const kind = extension(file);
-    if (kind === "doc") return void templates.push(entry(file, null, OLD_WORD));
-    if (kind !== "docx" && kind !== "pdf") return void skipped++;
+    if (kind !== "docx" && kind !== "doc" && kind !== "pdf") return void skipped++;
     if (size > UPLOAD_LIMITS.fileBytes) return void templates.push(entry(file, null, "This file is larger than 10 MB."));
-    templates.push(await (kind === "pdf" ? readPdf : readWord)(file, await data()));
+    templates.push(await (kind === "pdf" ? readPdf : kind === "doc" ? readOldWord : readWord)(file, await data()));
   };
 
   for (const file of files) {
