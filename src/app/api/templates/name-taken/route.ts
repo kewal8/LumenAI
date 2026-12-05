@@ -10,13 +10,15 @@ export const GET = handle(async (request) => {
   const name = (url.searchParams.get("name") ?? "").slice(0, 120);
   const except = url.searchParams.get("except");
   const valid = except && /^[0-9a-f-]{36}$/i.test(except) ? except : null;
+  // A name is only taken on the same modality.
+  const modality = (url.searchParams.get("modality") ?? "").slice(0, 40) || null;
   // Uploads ask which template has the name, so it can be replaced.
   if (url.searchParams.get("which") === "1" && name.trim()) {
-    const existing = await templateNamed(user, name);
+    const existing = await templateNamed(user, name, modality);
     return Response.json({
       taken: Boolean(existing),
       existing: existing && { id: existing.id, canEdit: existing.canEdit, shared: existing.shared },
     });
   }
-  return Response.json({ taken: name.trim() ? await nameTaken(user, name, valid) : false });
+  return Response.json({ taken: name.trim() ? await nameTaken(user, name, modality, valid) : false });
 });

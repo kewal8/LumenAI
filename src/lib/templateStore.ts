@@ -45,13 +45,18 @@ export function templateNameKey(name: string) {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-/** Whether this person already has another template by this name, their own or shared with them. */
-export async function nameTaken(user: CurrentUser, name: string, except: string | null = null) {
+/**
+ * Whether this person already has another template by this name and modality,
+ * their own or shared with them. The same name on another modality is fine:
+ * "CERVICAL SPINE" can be both an X-ray and an MRI template.
+ */
+export async function nameTaken(user: CurrentUser, name: string, modality: string | null, except: string | null = null) {
   if (!user.org) return false;
   const [row] = await db()`
     select 1 from templates
     where org_id = ${user.org.id} and (owner_id = ${user.id} or shared)
       and lower(regexp_replace(trim(name), '[[:space:]]+', ' ', 'g')) = ${templateNameKey(name)}
+      and lower(coalesce(modality, '')) = ${(modality ?? "").trim().toLowerCase()}
       and (${except}::uuid is null or id <> ${except}::uuid)
     limit 1
   `;
@@ -59,13 +64,14 @@ export async function nameTaken(user: CurrentUser, name: string, except: string 
 }
 
 
-/** The template this person already has by this name, for offering to replace it. */
-export async function templateNamed(user: CurrentUser, name: string) {
+/** The template this person already has by this name and modality, for offering to replace it. */
+export async function templateNamed(user: CurrentUser, name: string, modality: string | null) {
   if (!user.org) return null;
   const [row] = await db()`
     select id from templates
     where org_id = ${user.org.id} and (owner_id = ${user.id} or shared)
       and lower(regexp_replace(trim(name), '[[:space:]]+', ' ', 'g')) = ${templateNameKey(name)}
+      and lower(coalesce(modality, '')) = ${(modality ?? "").trim().toLowerCase()}
     order by owner_id = ${user.id} desc
     limit 1
   `;

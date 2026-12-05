@@ -1,6 +1,13 @@
 import type { DocNode } from "./reportDoc";
 import type { TemplateDraft } from "./templateInput";
 
+/** "a CT template", "an MRI template", or "a template" when no modality is set. */
+export function takenLabel(modality: string | null | undefined) {
+  const value = (modality ?? "").trim();
+  if (!value) return "a template";
+  return `${/^[AEFHILMNORSX]/i.test(value) ? "an" : "a"} ${value} template`;
+}
+
 /** Study types a template can belong to. */
 export const MODALITIES = [
   "US",

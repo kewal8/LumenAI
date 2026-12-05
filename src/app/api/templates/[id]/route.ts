@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { canManageTeam } from "@/lib/team";
 import { parseTemplateBody } from "@/lib/templateInput";
 import { asReportTemplate, findTemplate, nameTaken } from "@/lib/templateStore";
+import { takenLabel } from "@/lib/templateDoc";
 
 type Context = RouteContext<"/api/templates/[id]">;
 
@@ -31,8 +32,8 @@ export const PATCH = handle<Context>(async (request, context) => {
   const input = parseTemplateBody(body);
   if (typeof input === "string") return fail(400, input);
   const { draft, modality, doc } = input;
-  if (await nameTaken(user, draft.name, template.id)) {
-    return fail(409, `You already have a template called “${draft.name}”. Choose another name.`);
+  if (await nameTaken(user, draft.name, modality, template.id)) {
+    return fail(409, `You already have ${takenLabel(modality)} called “${draft.name}”. Choose another name or modality.`);
   }
   // Only an owner or admin decides whether the whole organisation gets it.
   const shared = canManageTeam(user.org?.role) ? body.shared === true : template.shared;

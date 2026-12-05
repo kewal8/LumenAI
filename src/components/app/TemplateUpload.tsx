@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { Spinner } from "@/components/Spinner";
 import { toast } from "@/components/Toast";
 import { send } from "@/components/auth/fields";
-import { MODALITIES } from "@/lib/templateDoc";
+import { MODALITIES, takenLabel } from "@/lib/templateDoc";
 import type { UploadedTemplate } from "@/lib/templateUpload";
 import { BACKDROP, POPUP } from "./TeamClient";
 import { Select, buttonClass } from "./ui";
@@ -20,22 +20,26 @@ type Row = UploadedTemplate & {
   existing: Existing | null;
   /** Chosen to overwrite that template with this upload. */
   replace: boolean;
-  /** The name `existing` was looked up for. */
+  /** The name and modality `existing` was looked up for. */
   checked: string;
 };
 
-/** The template already called this, if any. */
-async function existingNamed(name: string): Promise<Existing | null> {
+/** The template already called this on the same modality, if any. Another modality is fine. */
+async function existingNamed(name: string, modality: string): Promise<Existing | null> {
   if (!name.trim()) return null;
   const result = await send<{ existing: Existing | null }>(
     "GET",
-    `/api/templates/name-taken?${new URLSearchParams({ name: name.trim(), which: "1" })}`,
+    `/api/templates/name-taken?${new URLSearchParams({ name: name.trim(), modality, which: "1" })}`,
   );
   return result.data?.existing ?? null;
 }
 
-const SMALL_BUTTON =
-  "inline-flex h-8 items-center rounded-full border border-ink/40 px-3 text-[0.85rem] font-semibold text-ink transition-colors hover:bg-ink/[0.06] disabled:opacity-50";
+// A duplicate's two choices: replacing is the main one, filled; leaving the file out is a quiet link.
+const REPLACE_BUTTON =
+  "inline-flex h-8 items-center gap-1.5 rounded-full bg-btn px-3.5 text-[0.85rem] font-semibold text-btn-text transition-colors hover:bg-teal-deep disabled:opacity-50";
+const REMOVE_LINK =
+  "inline-flex h-8 items-center rounded-full px-2.5 text-[0.85rem] font-semibold text-ink-soft underline decoration-ink/30 underline-offset-4 transition-colors hover:bg-ink/[0.06] hover:text-ink hover:decoration-ink disabled:opacity-50";
+const checkKey = (name: string, modality: string) => `${name.trim().toLowerCase()}|${modality.trim().toLowerCase()}`;
 const FIELD =
   "h-11 w-full rounded-full border border-ink/35 bg-surface px-4 text-[0.95rem] font-semibold text-ink outline-none transition-colors hover:border-ink/55 focus:border-teal";
 
@@ -68,9 +72,9 @@ export function TemplateUpload() {
         ...row,
         modality: "",
         saveError: "",
-        existing: row.doc && !row.error ? await existingNamed(row.name) : null,
+        existing: row.doc && !row.error ? await existingNamed(row.name, "") : null,
         replace: false,
-        checked: row.name,
+        checked: checkKey(row.name, ""),
       })),
     );
     setReading(false);
@@ -94,20 +98,29 @@ export function TemplateUpload() {
     setRows((current) => current.filter((row) => row.key !== key));
   }
 
-  // A changed name is checked again once the field is left.
+  // A changed name or modality is checked again: the name field once it is left, the modality at once.
   async function recheck(row: Row) {
-    if (!row.doc || row.error || row.name === row.checked) return;
-    update(row.key, { existing: await existingNamed(row.name), replace: false, checked: row.name });
+    const key = checkKey(row.name, row.modality);
+    if (!row.doc || row.error || key === row.checked) return;
+    const existing = await existingNamed(row.name, row.modality);
+    setRows((current) =>
+      current.map((other) =>
+        // Only if nothing changed meanwhile.
+        other.key === row.key && checkKey(other.name, other.modality) === key
+          ? { ...other, existing, replace: false, checked: key }
+          : other,
+      ),
+    );
   }
 
-  // Names used by more than one upload: each must be unique.
-  const names = rows.map((row) => row.name.trim().toLowerCase());
-  const repeated = (row: Row) => names.filter((name) => name === row.name.trim().toLowerCase()).length > 1;
+  // The same name and modality on more than one upload: each must differ.
+  const keys = rows.map((row) => checkKey(row.name, row.modality));
+  const repeated = (row: Row) => keys.filter((key) => key === checkKey(row.name, row.modality)).length > 1;
   const problem = (row: Row) =>
     row.error ||
     (!row.name.trim() ? "Give the template a name." : "") ||
-    (repeated(row) ? "Another upload has this name. Change one of them." : "") ||
-    (row.existing && !row.replace ? `You already have a template called “${row.name.trim()}”.` : "") ||
+    (repeated(row) ? "Another upload has this name and modality. Change one of them." : "") ||
+    (row.existing && !row.replace ? `You already have ${takenLabel(row.modality)} called “${row.name.trim()}”.` : "") ||
     row.saveError;
   const ready = rows.filter((row) => !problem(row));
 
@@ -124,7 +137,7 @@ export function TemplateUpload() {
           : await send("POST", "/api/templates", body);
       if (result.error) {
         // Someone may have made a template by this name meanwhile: offer to replace it.
-        const existing = row.replace ? row.existing : await existingNamed(row.name);
+        const existing = row.replace ? row.existing : await existingNamed(row.name, row.modality);
         update(row.key, existing && !row.replace ? { existing } : { saveError: result.error });
       } else {
         if (row.replace) replaced++;
@@ -261,9 +274,11 @@ export function TemplateUpload() {
                       <Select
                         value="choose"
                         disabled={busy}
-                        onChange={(event) =>
-                          setRows((current) => current.map((row) => ({ ...row, modality: event.target.value })))
-                        }
+                        onChange={(event) => {
+                          const modality = event.target.value;
+                          setRows((current) => current.map((row) => ({ ...row, modality })));
+                          rows.forEach((row) => void recheck({ ...row, modality }));
+                        }}
                         className="!h-10 !w-40"
                       >
                         <option value="choose" disabled hidden>
@@ -309,7 +324,11 @@ export function TemplateUpload() {
                               value={row.modality}
                               disabled={busy}
                               aria-label={`Modality for ${row.name || row.file}`}
-                              onChange={(event) => update(row.key, { modality: event.target.value })}
+                              onChange={(event) => {
+                                const modality = event.target.value;
+                                update(row.key, { modality, saveError: "" });
+                                void recheck({ ...row, modality });
+                              }}
                               className="!w-full"
                             >
                               <option value="">Modality</option>
@@ -374,7 +393,7 @@ export function TemplateUpload() {
                                     type="button"
                                     disabled={busy}
                                     onClick={() => update(row.key, { replace: true, saveError: "" })}
-                                    className={SMALL_BUTTON}
+                                    className={REPLACE_BUTTON}
                                   >
                                     Replace the existing one
                                   </button>
@@ -382,7 +401,7 @@ export function TemplateUpload() {
                                     type="button"
                                     disabled={busy}
                                     onClick={() => remove(row.key)}
-                                    className={SMALL_BUTTON}
+                                    className={REMOVE_LINK}
                                   >
                                     Remove this upload
                                   </button>

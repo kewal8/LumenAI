@@ -25,7 +25,7 @@ import { Tip } from "@/components/Tip";
 import type { DocNode } from "@/lib/reportDoc";
 import { docToHtml } from "@/lib/reportDoc";
 import { DEFAULT_PROFILE, buildPrintHtml } from "@/lib/reportFormat";
-import { MODALITIES } from "@/lib/templateDoc";
+import { MODALITIES, takenLabel } from "@/lib/templateDoc";
 import { BACKDROP, ConfirmAction, POPUP } from "./TeamClient";
 import { buttonClass } from "./ui";
 
@@ -73,13 +73,15 @@ export function TemplateCanvas({
   // moment after typing stops, so no list of names is loaded.
   const [duplicate, setDuplicate] = useState(false);
   const nameTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  function checkName(next: string) {
+  function checkName(next: string, withModality = modality) {
     clearTimeout(nameTimer.current);
     setDuplicate(false);
     if (!next.trim()) return;
     nameTimer.current = setTimeout(async () => {
+      // The same name on another modality is fine.
       const query = new URLSearchParams({
         name: next,
+        modality: withModality,
         ...(template ? { except: template.id } : {}),
       });
       try {
@@ -116,9 +118,9 @@ export function TemplateCanvas({
       return setError("Give the template a name.");
     }
     if (duplicate) {
-      toast.error(`You already have a template called “${name.trim()}”.`);
+      toast.error(`You already have ${takenLabel(modality)} called “${name.trim()}”.`);
       return setError(
-        `You already have a template called “${name.trim()}”. Choose another name.`,
+        `You already have ${takenLabel(modality)} called “${name.trim()}”. Choose another name or modality.`,
       );
     }
     if (!doc) return;
@@ -326,7 +328,11 @@ export function TemplateCanvas({
             id="template-modality"
             autoComplete="off"
             value={modality}
-            onChange={(event) => (setModality(event.target.value), touched())}
+            onChange={(event) => {
+              setModality(event.target.value);
+              touched();
+              checkName(name, event.target.value);
+            }}
             className="absolute inset-0 cursor-pointer rounded-[1.6rem] opacity-0 outline-none"
           >
             <option value="">Select a modality</option>
@@ -345,8 +351,8 @@ export function TemplateCanvas({
           role="alert"
           className="-mt-2 text-[0.92rem] font-semibold text-flag"
         >
-          You already have a template called “{name.trim()}”. Choose another
-          name.
+          You already have {takenLabel(modality)} called “{name.trim()}”.
+          Choose another name or modality.
         </p>
       )}
       <FormError message={error} />
