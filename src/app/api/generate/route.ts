@@ -1,10 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { LAB_MODELS } from "@/lib/lab";
+import { pickerModel } from "@/lib/reportModels";
 import { LOCKED_MESSAGE, editorLocked } from "@/lib/subscription";
 import { pathOf, recordError } from "@/lib/monitor";
-import { REPORT_MODEL, readWriteInput, writeReport } from "@/lib/reportWriter";
+import { REPORT_MODEL, isOpenAIModel, readWriteInput, writeReport } from "@/lib/reportWriter";
 import { recordClaudeUsage } from "@/lib/usage";
 import { styleText } from "@/lib/styleProfile";
 import { updateRefusal } from "@/lib/workspace";
@@ -20,7 +22,8 @@ export async function POST(request: Request) {
   const refusal = await updateRefusal(user);
   if (refusal) return Response.json({ error: refusal }, { status: 429 });
 
-  const input = readWriteInput(await request.json());
+  const body = await request.json();
+  const input = readWriteInput(body);
   if (!input) {
     return Response.json({ error: "Nothing was dictated." }, { status: 400 });
   }
@@ -28,9 +31,12 @@ export async function POST(request: Request) {
   // This radiologist's own wording, learned from the reports they finalized.
   const style = await styleText(user.id);
 
-  // Staff can set one account to another model; everyone else uses the default.
-  const [row] = await db()`select report_model from users where id = ${user.id}`;
-  const model = LAB_MODELS.find((known) => known === row?.report_model) ?? REPORT_MODEL;
+  // Staff can set one account to another model, or give it the model picker,
+  // which chooses per dictation. Everyone else uses the default.
+  const [row] = await db()`select report_model, model_picker from users where id = ${user.id}`;
+  const picked = row?.model_picker === true ? pickerModel(body?.model) : null;
+  const chosen = picked?.id ?? (typeof row?.report_model === "string" ? row.report_model : "");
+  const model = LAB_MODELS.find((known) => known === chosen) ?? (isOpenAIModel(chosen) ? chosen : REPORT_MODEL);
 
   try {
     const outcome = await writeReport(input, model, style);
@@ -48,7 +54,8 @@ export async function POST(request: Request) {
         { status: 502 },
       );
     }
-    return Response.json(outcome.result);
+    // The model is named so the chat can say which one wrote this update.
+    return Response.json({ ...outcome.result, model });
   } catch (error) {
     // Every failure of the model, rate limits included, is noted for the admin dashboard.
     if (error instanceof Anthropic.APIError) {
@@ -71,6 +78,22 @@ export async function POST(request: Request) {
         { error: `Report service error (${error.status}): ${error.message}` },
         { status: 502 },
       );
+    }
+    // An account set to an OpenAI model.
+    if (error instanceof OpenAI.APIError) {
+      await recordError("ai", { method: "POST", path: pathOf(request) }, error);
+      const message =
+        error.status === 401
+          ? "OPENAI_API_KEY is missing or invalid."
+          : error.code === "insufficient_quota"
+            ? "The OpenAI account is out of credit."
+            : error.status === 429
+              ? "Rate limited. Wait a moment and try again."
+              : `Report service error (${error.status}): ${error.message}`;
+      return Response.json({ error: message }, { status: error.status === 429 ? 429 : 502 });
+    }
+    if (error instanceof OpenAI.OpenAIError) {
+      return Response.json({ error: "OPENAI_API_KEY is missing or invalid." }, { status: 500 });
     }
     throw error;
   }

@@ -86,6 +86,8 @@ import { BLANK_TEMPLATE, BLANK_TEMPLATE_ID } from "@/lib/templates";
 import { EMPTY_PATIENT, SEXES, ageSex, hasPatient, type Patient } from "@/lib/patient";
 import { organPlan, organSexOf, removalOps, sexFromLabel } from "@/lib/sexOrgans";
 import { AssistantMenu } from "./AssistantMenu";
+import { ModelPicker } from "./ModelPicker";
+import { DEFAULT_PICKER_MODEL, pickerModel } from "@/lib/reportModels";
 import { SendFeedback } from "./SendFeedback";
 import { VoiceButton } from "./VoiceButton";
 import { MICROPHONE_MESSAGES, useDictation, type Word } from "@/lib/useDictation";
@@ -145,6 +147,9 @@ function joinTail(head: string, after: string, glued = false) {
   return /^[\s.,;:!?)]/.test(after) ? head + after : `${head} ${after.trimStart()}`;
 }
 
+// Where the model picker keeps the doctor's choice in this browser.
+const MODEL_KEY = "radmatic.reportModel";
+
 export function ReportWorkspace({
   profile,
   identity: identitySummary,
@@ -153,6 +158,8 @@ export function ReportWorkspace({
   a4Canvas = true,
   macroMode: initialMacroMode = "expand",
   lab = false,
+  modelPicker = false,
+  reportModel = null,
   assist: assistOn = false,
   macros: initialMacros,
   credits: initialCredits,
@@ -174,6 +181,10 @@ export function ReportWorkspace({
   macroMode?: MacroMode;
   /** Model Lab: each dictation is written by several models, and the doctor picks one. */
   lab?: boolean;
+  /** The doctor chooses which AI model writes each dictation (staff turn this on). */
+  modelPicker?: boolean;
+  /** The model staff set this account to: the picker's starting choice. */
+  reportModel?: string | null;
   /** AI Assist: patient history, Clinician Checklist and Prior Compare. Set by staff per account. */
   assist?: boolean;
   /** The doctor's short forms, expanded in everything they dictate or type. */
@@ -408,6 +419,18 @@ export function ReportWorkspace({
   const [heard, setHeard] = useState("");
   // Model Lab comparisons, for accounts with the Lab on.
   const labCompare = useLabCompare();
+  // Model picker: the model that writes the next dictation, kept between reports.
+  const [model, setModel] = useState(() => pickerModel(reportModel)?.id ?? DEFAULT_PICKER_MODEL);
+  useEffect(() => {
+    const stored = pickerModel(localStorage.getItem(MODEL_KEY));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved choice is only readable after hydration.
+    if (stored) setModel(stored.id);
+  }, []);
+  function chooseModel(next: string) {
+    setModel(next);
+    localStorage.setItem(MODEL_KEY, next);
+    toast.success(`${pickerModel(next)?.name ?? "This model"} writes your next dictation.`);
+  }
   // How spoken macros show; can be switched from the assistant's options mid-report.
   const [macroMode, setMacroMode] = useState<MacroMode>(initialMacroMode);
   // Read by the speech callback, which outlives a render.
@@ -993,6 +1016,8 @@ export function ReportWorkspace({
       earlier: logRef.current.map((entry) => ({ id: entry.id, said: entry.dictation })),
       // So organs of the other sex are left out of the report.
       sex: patient?.sex ?? null,
+      // Model picker: the model the doctor chose for this dictation.
+      ...(modelPicker ? { model } : {}),
     };
     let body;
     if (lab) {
@@ -1035,6 +1060,8 @@ export function ReportWorkspace({
       entry.heard = text;
       entry.dictation = said;
     }
+    // With the model picker, each answer says which model wrote it.
+    if ((modelPicker || reportModel) && typeof body.model === "string") entry.model = body.model;
     // Earlier messages this one corrected are rewritten; their exact words are kept.
     const revised = new Map<string, string>(
       (Array.isArray(body.revised) ? body.revised : []).map((item: { id: string; said: string }) => [item.id, item.said]),
@@ -1787,6 +1814,16 @@ export function ReportWorkspace({
                 >
                   {validation === 0 ? "Validated" : validation ? `${validation} to fix` : "Not validated"}
                 </span>
+                {/* Test accounts only (a model set by staff, or the picker): which
+                    model writes this account's reports, so tests are read right. */}
+                {(modelPicker || reportModel) && !lab && (
+                  <span
+                    className="shrink-0 rounded bg-ink/[0.07] px-1.5 py-px text-[0.68rem] font-bold uppercase tracking-[0.06em] text-ink-soft @max-md:hidden"
+                    title="Model that writes this account's reports (test account)"
+                  >
+                    AI: {pickerModel(modelPicker ? model : reportModel)?.name ?? (modelPicker ? model : reportModel)}
+                  </span>
+                )}
               </span>
               </div>
 
@@ -2076,6 +2113,7 @@ export function ReportWorkspace({
                     </button>
                   </Tip>
                 }
+                {modelPicker && !lab && <ModelPicker value={model} onChange={chooseModel} />}
                 <AssistantMenu
                   getDoc={() => editorRef.current?.getDoc()}
                   suggestedName={`${template.name} copy`}
@@ -2156,6 +2194,11 @@ export function ReportWorkspace({
                                 ? "Report updated"
                                 : "Nothing to change"}
                         </p>
+                        {entry.model && (
+                          <p className="text-[0.8rem] font-semibold text-ink-soft">
+                            by {pickerModel(entry.model)?.name ?? entry.model}
+                          </p>
+                        )}
                         {entry.changes.length > 0 && (
                           <button
                             type="button"

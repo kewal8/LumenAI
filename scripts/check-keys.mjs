@@ -1,5 +1,5 @@
 // Checks that the API keys in .env.local are filled in and look right, without
-// ever sending them anywhere: nothing here contacts Anthropic, Google or anyone
+// ever sending them anywhere: nothing here contacts Anthropic, OpenAI, Google or anyone
 // else, and no key is printed. A key that passes can still be revoked or out of
 // credit; only a real request can tell that.
 //
@@ -10,6 +10,7 @@ const KEYS = {
   ANTHROPIC_API_KEY: { label: "Anthropic", required: true, looks: /^sk-ant-[A-Za-z0-9_-]{20,}$/ },
   DEEPGRAM_API_KEY: { label: "Deepgram", required: true, looks: /^[a-f0-9]{40}$/ },
   RESEND_API_KEY: { label: "Resend", required: false, looks: /^re_[A-Za-z0-9_]{10,}$/ },
+  OPENAI_API_KEY: { label: "OpenAI", required: false, looks: /^sk-(proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}$/ },
   // Older Google keys are "AIza" + 35 characters; newer ones start "AQ.".
   GEMINI_API_KEY: { label: "Google Gemini", required: false, looks: /^(AIza[A-Za-z0-9_-]{35}|AQ\.[A-Za-z0-9_.-]{30,})$/ },
 };

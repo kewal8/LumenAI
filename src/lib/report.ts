@@ -50,6 +50,8 @@ export type LogEntry = {
   heard?: string;
   /** True when a later dictation corrected this one and the tidied words were rewritten. */
   correctedLater?: boolean;
+  /** The model that wrote this update, kept when the doctor chose it with the model picker. */
+  model?: string;
   changes: { heading: string; text: string; flagged: boolean }[];
 };
 

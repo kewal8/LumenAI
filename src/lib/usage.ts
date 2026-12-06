@@ -19,6 +19,9 @@ async function record(run: () => Promise<unknown>) {
   }
 }
 
+// GPT models are OpenAI's; everything else this records is Claude.
+const providerOf = (model: string) => (model.startsWith("gpt-") ? "openai" : "claude");
+
 export function recordClaudeUsage(
   user: CurrentUser,
   purpose: "report" | "template" | "style" | "lab" | "assist",
@@ -35,7 +38,7 @@ export function recordClaudeUsage(
     await db()`
       insert into usage_events (user_id, org_id, provider, purpose, model, input_tokens, output_tokens,
                                 cache_read_tokens, cache_write_tokens, duration_ms)
-      values (${user.id}, ${user.org?.id ?? null}, 'claude', ${purpose}, ${model}, ${input}, ${usage.output_tokens ?? 0},
+      values (${user.id}, ${user.org?.id ?? null}, ${providerOf(model)}, ${purpose}, ${model}, ${input}, ${usage.output_tokens ?? 0},
               ${cacheRead}, ${cacheWrite}, ${durationMs === undefined ? null : Math.round(durationMs)})
     `;
     // Past the day's plan allowance, a report update comes out of the referral bonus.
@@ -64,6 +67,9 @@ const CLAUDE_PRICES: Record<string, [number, number, number]> = {
   "claude-opus-4-8": [5, 25, 0.5],
   "claude-sonnet-5-5": [2, 10, 0.1],
   "claude-haiku-5-5": [0.1, 0.5, 0.01],
+  // OpenAI, from its pricing page (Dec 2026). Sol's cached rate is assumed at a tenth, like Luna's.
+  "gpt-6-sol": [2, 10, 0.2],
+  "gpt-6-luna": [0.1, 0.5, 0.01],
 };
 /** Writing to the 5-minute cache costs this much more than plain input. */
 const CACHE_WRITE = 1.25;

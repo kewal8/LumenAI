@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import OpenAI from "openai";
+import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import { SEXES } from "@/lib/patient";
 import { applyPatch, type PatchOp, type Report, type Template } from "@/lib/report";
@@ -149,12 +151,94 @@ export type WriteOutcome = {
   result: WriteResult | null;
   problem: "refusal" | "unreadable" | null;
   model: string;
-  usage: Anthropic.Beta.Messages.BetaUsage;
+  usage: WriteUsage;
   durationMs: number;
 };
 
+/**
+ * Tokens one answer used, in Anthropic's terms: input_tokens is the input
+ * that was neither read from nor written to the cache.
+ */
+export type WriteUsage = {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+};
+
+type Answer = { model: string; usage: WriteUsage; refused: boolean; parsed: z.infer<typeof PatchSchema> | null };
+
 // Haiku has no server-side fallback model; the others re-run a declined request on one.
 const hasFallback = (model: string) => !model.startsWith("claude-haiku");
+
+/** OpenAI's GPT models, for trying them against Claude. Set per account by staff. */
+export const isOpenAIModel = (model: string) => /^gpt-/.test(model);
+
+async function askClaude(model: string, fixed: string, varying: string): Promise<Answer> {
+  const response = await client.beta.messages.parse({
+    model,
+    max_tokens: 16000,
+    // A declined request is re-run on Anthropic's recommended fallback model.
+    ...(hasFallback(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+    output_config: {
+      effort: "low",
+      format: betaZodOutputFormat(PatchSchema),
+    },
+    // Cached: the instructions are the same for every request, and the
+    // template and the doctor's style the same for every update of a report.
+    // A cache read costs 5% of the input price, so only what changes is paid in full.
+    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: fixed, cache_control: { type: "ephemeral" } },
+          { type: "text", text: varying },
+        ],
+      },
+    ],
+  });
+  return {
+    model: response.model,
+    usage: response.usage,
+    refused: response.stop_reason === "refusal",
+    parsed: response.parsed_output ?? null,
+  };
+}
+
+// Created on first use, so the app runs without an OpenAI key until one is needed.
+let openai: OpenAI | null = null;
+
+async function askOpenAI(model: string, fixed: string, varying: string): Promise<Answer> {
+  openai ??= new OpenAI();
+  // The same instructions and answer format as Claude gets. OpenAI caches a
+  // repeated opening of the prompt by itself, so the fixed parts go first.
+  const response = await openai.responses.parse({
+    model,
+    max_output_tokens: 16000,
+    reasoning: { effort: "low" },
+    instructions: SYSTEM,
+    input: [{ role: "user", content: [{ type: "input_text", text: `${fixed}\n\n${varying}` }] }],
+    text: { format: zodTextFormat(PatchSchema, "report_changes") },
+    // Patient text is not kept on OpenAI's side for later retrieval.
+    store: false,
+  });
+  const cached = response.usage?.input_tokens_details?.cached_tokens ?? 0;
+  const refused = response.output.some(
+    (item) => item.type === "message" && item.content.some((part) => part.type === "refusal"),
+  );
+  return {
+    model: response.model,
+    usage: {
+      input_tokens: Math.max(0, (response.usage?.input_tokens ?? 0) - cached),
+      output_tokens: response.usage?.output_tokens ?? 0,
+      cache_read_input_tokens: cached,
+      cache_creation_input_tokens: 0,
+    },
+    refused,
+    parsed: response.output_parsed ?? null,
+  };
+}
 
 /** Writes one dictation into the report with the given model. Errors from the API are thrown. */
 export async function writeReport(input: WriteInput, model: string, style: string): Promise<WriteOutcome> {
@@ -174,47 +258,23 @@ export async function writeReport(input: WriteInput, model: string, style: strin
     })),
   }));
 
-  const started = performance.now();
-  const response = await client.beta.messages.parse({
-    model,
-    max_tokens: 16000,
-    // A declined request is re-run on Anthropic's recommended fallback model.
-    ...(hasFallback(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-    output_config: {
-      effort: "low",
-      format: betaZodOutputFormat(PatchSchema),
-    },
-    // Cached: the instructions are the same for every request, and the
-    // template and the doctor's style the same for every update of a report.
-    // A cache read costs 5% of the input price, so only what changes is paid in full.
-    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: [`<template>\n${JSON.stringify(template, null, 2)}\n</template>`, styleBlock(style)].join("\n\n"),
-            cache_control: { type: "ephemeral" },
-          },
-          {
-            type: "text",
-            text: [
-              `<current_report>\n${JSON.stringify(currentReport, null, 2)}\n</current_report>`,
-              `<patient_sex>${recordedSex ?? "not recorded"}</patient_sex>`,
-              `<current_impression>\n${JSON.stringify(report.impression)}\n</current_impression>`,
-              `<earlier_dictations>\n${JSON.stringify(earlier, null, 2)}\n</earlier_dictations>`,
-              `<new_dictation>\n${dictation}\n</new_dictation>`,
-            ].join("\n\n"),
-          },
-        ],
-      },
-    ],
-  });
-  const outcome = { model: response.model, usage: response.usage, durationMs: performance.now() - started };
+  // The same for every update of a report: the template and the doctor's style.
+  const fixed = [`<template>\n${JSON.stringify(template, null, 2)}\n</template>`, styleBlock(style)].join("\n\n");
+  // What changes with each dictation.
+  const varying = [
+    `<current_report>\n${JSON.stringify(currentReport, null, 2)}\n</current_report>`,
+    `<patient_sex>${recordedSex ?? "not recorded"}</patient_sex>`,
+    `<current_impression>\n${JSON.stringify(report.impression)}\n</current_impression>`,
+    `<earlier_dictations>\n${JSON.stringify(earlier, null, 2)}\n</earlier_dictations>`,
+    `<new_dictation>\n${dictation}\n</new_dictation>`,
+  ].join("\n\n");
 
-  if (response.stop_reason === "refusal") return { ...outcome, result: null, problem: "refusal" };
-  const parsed = response.parsed_output;
+  const started = performance.now();
+  const answer = isOpenAIModel(model) ? await askOpenAI(model, fixed, varying) : await askClaude(model, fixed, varying);
+  const outcome = { model: answer.model, usage: answer.usage, durationMs: performance.now() - started };
+
+  if (answer.refused) return { ...outcome, result: null, problem: "refusal" };
+  const parsed = answer.parsed;
   if (!parsed) return { ...outcome, result: null, problem: "unreadable" };
 
   const dictatedLines = new Map(
